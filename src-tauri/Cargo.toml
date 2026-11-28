@@ -1,0 +1,62 @@
+[package]
+name = "mediaflow"
+version = "0.1.0"
+description = "MediaFlow Desktop - Gerenciamento e download de mídias"
+edition = "2021"
+rust-version = "1.77"
+build = "build.rs"
+
+[lib]
+crate-type = ["lib"]
+
+[[bin]]
+name = "mediaflow"
+path = "src/main.rs"
+
+[dependencies]
+tauri = { version = "2", features = [
+    "custom-protocol",
+    "tray-icon",
+    "webview-data-url",
+    "http-range",
+] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sqlx = { version = "0.7", features = ["runtime-tokio-native-tls", "sqlite", "macros"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "process"] }
+anyhow = "1.0"
+thiserror = "1.0"
+uuid = { version = "1", features = ["v4"] }
+chrono = { version = "0.4", features = ["serde"] }
+rayon = "1.10"
+walkdir = "2.5"
+tempfile = "3.15"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["fmt", "env-filter"] }
+regex = "1.11"
+lazy_static = "1.5"
+dirs = "6.0"
+notify = "6.1"
+reqwest = { version = "0.12", features = ["stream"] }
+tauri-plugin-dialog = "2"
+base64 = "0.23.1"
+
+[features]
+default = [ "custom-protocol" ]
+custom-protocol = [ "tauri/custom-protocol" ]
+
+[package.metadata.windows_resources]
+CompanyName = "MediaFlow"
+ProductName = "MediaFlow"
+FileVersion = "0.1.0"
+ProductVersion = "0.1.0"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[profile.release]
+opt-level = 2
+lto = true
+codegen-units = 2
+panic = "unwind"
+strip = true

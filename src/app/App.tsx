@@ -38,10 +38,10 @@ function AppShell() {
   const [currentPath, setCurrentPath] = useState('/');
   const [url, setUrl] = useState('');
 
-  const { mediaInfo, isExtracting, extractionError, extractMedia, downloadQueue, resetPreview, loadSettings, retryDownload, removeJob, clearFinished } =
+  const { mediaInfo, isExtracting, extractionError, extractMedia, downloadQueue, resetPreview, loadSettings, retryDownload, removeJob, clearFinished, cancelDownload, loadHistory } =
     useMediaStore();
 
-  useEffect(() => { loadSettings(); }, [loadSettings]);
+  useEffect(() => { loadSettings(); loadHistory(); }, [loadSettings, loadHistory]);
 
   const activeDownloads = useMemo(
     () => downloadQueue.filter((job) => !FINISHED_STATUSES.includes(job.status)).length,
@@ -76,7 +76,7 @@ function AppShell() {
   let view: ReactNode;
   switch (currentPath) {
     case '/downloads':
-      view = <DownloadQueue jobs={downloadQueue} onRetry={retryDownload} onRemove={removeJob} onClearFinished={clearFinished} />;
+      view = <DownloadQueue jobs={downloadQueue} onCancel={cancelDownload} onRetry={retryDownload} onRemove={removeJob} onClearFinished={clearFinished} />;
       break;
     case '/history':
       view = <HistoryView />;
@@ -108,6 +108,24 @@ function AppShell() {
       />
 
       <main className="flex-1 overflow-y-auto">
+        <div className="flex items-center justify-end gap-4 px-6 pt-3">
+          <a
+            href="https://github.com/pedro-dev-stack"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+          >
+            GitHub
+          </a>
+          <a
+            href="https://instagram.com/pedro.stack"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+          >
+            Created by Pedro.Stack
+          </a>
+        </div>
         <div key={currentPath} className="animate-fade-in p-6 md:p-8">
           {view}
         </div>
@@ -239,18 +257,53 @@ function ExtractionSkeleton() {
 /* ------------------------------------------------------------------ */
 
 function HistoryView() {
+  const { history, clearHistory } = useMediaStore();
+
   return (
     <div className="mx-auto max-w-4xl">
-      <PageHeader title="History" description="Everything you've downloaded, in one place." />
-      <Card>
-        <CardContent className="pt-6">
-          <EmptyState
-            icon={HistoryIcon}
-            title="Nothing here yet"
-            description="Your download history will show up here. Coming soon."
-          />
-        </CardContent>
-      </Card>
+      <div className="mb-6 flex items-center justify-between">
+        <PageHeader title="History" description="Everything you've downloaded, in one place." />
+        {history.length > 0 && (
+          <Button variant="outline" size="sm" onClick={clearHistory}>
+            Clear all
+          </Button>
+        )}
+      </div>
+
+      {history.length === 0 ? (
+        <Card>
+          <CardContent className="pt-6">
+            <EmptyState
+              icon={HistoryIcon}
+              title="Nothing here yet"
+              description="Completed downloads will appear here."
+            />
+          </CardContent>
+        </Card>
+      ) : (
+        <Card>
+          <CardContent className="pt-4">
+            <ul className="divide-y">
+              {history.map((entry) => (
+                <li key={entry.id} className="flex items-center justify-between gap-4 py-3">
+                  <div className="min-w-0">
+                    <p className="truncate font-medium" title={entry.title}>{entry.title}</p>
+                    <p className="text-sm text-muted-foreground">
+                      {entry.sourceName} • {entry.quality} • {entry.ext.toUpperCase()}
+                    </p>
+                    <p className="truncate text-xs text-muted-foreground" title={entry.outputPath}>
+                      {entry.outputPath}
+                    </p>
+                  </div>
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    {new Date(entry.completedAt).toLocaleDateString()}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }
@@ -267,12 +320,21 @@ const THEME_OPTIONS: { value: Theme; label: string; icon: LucideIcon }[] = [
 
 function SettingsView() {
   const { theme, setTheme } = useTheme();
-  const { settings, setDownloadDirectory } = useMediaStore();
+  const { settings, setDownloadDirectory, saveSettings } = useMediaStore();
 
   const handlePickFolder = async () => {
     const { invoke } = await import('@tauri-apps/api/core');
     const folder = await invoke<string | null>('pick_download_folder');
-    if (folder) setDownloadDirectory(folder);
+    if (folder) {
+      setDownloadDirectory(folder);
+      await saveSettings({ ...settings, downloadDirectory: folder });
+    }
+  };
+
+  const handleSetTheme = (value: Theme) => {
+    setTheme(value);
+    const themeToSave = value === 'system' ? 'dark' : value;
+    saveSettings({ ...settings, theme: themeToSave });
   };
 
   return (
@@ -306,7 +368,7 @@ function SettingsView() {
                 key={value}
                 variant={theme === value ? 'default' : 'outline'}
                 aria-pressed={theme === value}
-                onClick={() => setTheme(value)}
+                onClick={() => handleSetTheme(value)}
               >
                 <Icon className="h-4 w-4" />
                 {label}

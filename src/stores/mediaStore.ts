@@ -1,22 +1,41 @@
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { AppSettings, DownloadJob, MediaFormat, MediaInfo } from '@/types';
+
+export interface HistoryEntry {
+  id: string;
+  title: string;
+  sourceName: string;
+  url: string;
+  formatId: string;
+  ext: string;
+  quality: string;
+  outputPath: string;
+  completedAt: string;
+}
 
 interface MediaState {
   mediaInfo: MediaInfo | null;
   isExtracting: boolean;
   extractionError: string | null;
   downloadQueue: DownloadJob[];
+  history: HistoryEntry[];
   settings: AppSettings;
+
   resetPreview: () => void;
   extractMedia: (url: string) => Promise<void>;
-  startDownload: (media: MediaInfo, format: MediaFormat, filename: string) => Promise<string>;
+  startDownload: (media: MediaInfo, format: MediaFormat, filename: string) => Promise<void>;
+  cancelDownload: (jobId: string) => Promise<void>;
   retryDownload: (jobId: string) => Promise<void>;
   removeJob: (jobId: string) => void;
   clearFinished: () => void;
   loadSettings: () => Promise<void>;
+  saveSettings: (settings: AppSettings) => Promise<void>;
   setDownloadDirectory: (dir: string) => void;
+  loadHistory: () => Promise<void>;
+  clearHistory: () => Promise<void>;
 }
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -26,6 +45,47 @@ const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
   language: 'en',
 };
+
+// Listeners globais (inicializados uma vez)
+let listenersReady = false;
+
+function initListeners() {
+  if (listenersReady) return;
+  listenersReady = true;
+
+  listen<{ jobId: string; progress: number; speed?: string; eta?: string }>('download-progress', ({ payload }) => {
+    useMediaStore.setState((state) => ({
+      downloadQueue: state.downloadQueue.map((job) =>
+        job.id === payload.jobId
+          ? { ...job, progress: payload.progress, speed: payload.speed, status: 'downloading' }
+          : job,
+      ),
+    }));
+  });
+
+  listen<{ jobId: string; outputPath: string }>('download-done', ({ payload }) => {
+    useMediaStore.setState((state) => ({
+      downloadQueue: state.downloadQueue.map((job) =>
+        job.id === payload.jobId
+          ? { ...job, status: 'completed', progress: 100, outputPath: payload.outputPath, completedAt: new Date().toISOString() }
+          : job,
+      ),
+    }));
+    // Recarrega histórico após conclusão
+    useMediaStore.getState().loadHistory();
+  });
+
+  listen<{ jobId: string; error: string }>('download-error', ({ payload }) => {
+    const isCancelled = payload.error === 'Cancelled';
+    useMediaStore.setState((state) => ({
+      downloadQueue: state.downloadQueue.map((job) =>
+        job.id === payload.jobId
+          ? { ...job, status: isCancelled ? 'cancelled' : 'failed', error: isCancelled ? undefined : payload.error }
+          : job,
+      ),
+    }));
+  });
+}
 
 export const useMediaStore = create<MediaState>()(
   persist(
@@ -39,26 +99,12 @@ export const useMediaStore = create<MediaState>()(
           ),
         }));
 
-      const runDownload = async (job: DownloadJob): Promise<string> => {
-        try {
-          const outputPath = await invoke<string>('start_download_handler', {
-            url: job.mediaInfo.webpageUrl,
-            formatId: job.format.formatId,
-            outputPath: job.outputPath,
-          });
-          updateJob(job.id, { status: 'completed', progress: 100, outputPath, completedAt: new Date().toISOString() });
-          return outputPath;
-        } catch (error) {
-          updateJob(job.id, { status: 'failed', error: error instanceof Error ? error.message : String(error) });
-          throw error;
-        }
-      };
-
       return {
         mediaInfo: null,
         isExtracting: false,
         extractionError: null,
         downloadQueue: [],
+        history: [],
         settings: DEFAULT_SETTINGS,
 
         resetPreview: () => {
@@ -80,20 +126,55 @@ export const useMediaStore = create<MediaState>()(
         },
 
         startDownload: async (media, format, filename) => {
+          initListeners();
           const id = crypto.randomUUID();
           const job: DownloadJob = {
             id, mediaInfo: media, format, outputPath: filename,
             status: 'downloading', progress: 0, createdAt: new Date().toISOString(),
           };
           set((state) => ({ downloadQueue: [job, ...state.downloadQueue] }));
-          return runDownload(job);
+
+          // Fire-and-forget — progresso chega via eventos
+          invoke('start_download_handler', {
+            jobId: id,
+            url: media.webpageUrl,
+            formatId: format.formatId,
+            outputPath: filename,
+            title: media.title,
+            sourceName: media.sourceName,
+            ext: format.ext,
+            quality: format.quality,
+          }).catch((error) => {
+            if (error !== 'Cancelled') {
+              updateJob(id, { status: 'failed', error: String(error) });
+            }
+          });
+        },
+
+        cancelDownload: async (jobId) => {
+          updateJob(jobId, { status: 'cancelled' });
+          await invoke('cancel_download_handler', { jobId }).catch(() => {});
         },
 
         retryDownload: async (jobId) => {
+          initListeners();
           const job = get().downloadQueue.find((j) => j.id === jobId);
           if (!job) return;
           updateJob(jobId, { status: 'downloading', progress: 0, error: undefined });
-          await runDownload(job);
+          invoke('start_download_handler', {
+            jobId,
+            url: job.mediaInfo.webpageUrl,
+            formatId: job.format.formatId,
+            outputPath: job.outputPath,
+            title: job.mediaInfo.title,
+            sourceName: job.mediaInfo.sourceName,
+            ext: job.format.ext,
+            quality: job.format.quality,
+          }).catch((error) => {
+            if (error !== 'Cancelled') {
+              updateJob(jobId, { status: 'failed', error: String(error) });
+            }
+          });
         },
 
         removeJob: (jobId) =>
@@ -109,17 +190,39 @@ export const useMediaStore = create<MediaState>()(
         loadSettings: async () => {
           try {
             const fetched = await invoke<AppSettings>('load_settings_handler');
-            const current = get().settings;
-            set({ settings: { ...fetched, downloadDirectory: current.downloadDirectory || fetched.downloadDirectory } });
+            set({ settings: fetched });
           } catch {
-            // mantém settings atuais
+            // mantém defaults
+          }
+        },
+
+        saveSettings: async (settings) => {
+          try {
+            await invoke('save_settings_handler', { settings });
+            set({ settings });
+          } catch {
+            // silencioso
           }
         },
 
         setDownloadDirectory: (dir) =>
           set((state) => ({ settings: { ...state.settings, downloadDirectory: dir } })),
+
+        loadHistory: async () => {
+          try {
+            const history = await invoke<HistoryEntry[]>('load_history_handler');
+            set({ history });
+          } catch {
+            // silencioso
+          }
+        },
+
+        clearHistory: async () => {
+          await invoke('clear_history_handler').catch(() => {});
+          set({ history: [] });
+        },
       };
     },
-    { name: 'mediaflow-settings', partialize: (s) => ({ settings: s.settings }) },
+    { name: 'mediaflow-store', partialize: (s) => ({ settings: s.settings }) },
   ),
 );

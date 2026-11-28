@@ -30,9 +30,23 @@ pub struct MediaFormat {
 pub struct AppSettings {
     pub download_directory: String,
     pub max_concurrent_downloads: u32,
-    default_format: String,
+    pub default_format: String,
     pub theme: String,
     pub language: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryEntry {
+    pub id: String,
+    pub title: String,
+    pub source_name: String,
+    pub url: String,
+    pub format_id: String,
+    pub ext: String,
+    pub quality: String,
+    pub output_path: String,
+    pub completed_at: String,
 }
 
 impl Default for AppSettings {

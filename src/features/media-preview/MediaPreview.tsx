@@ -100,12 +100,12 @@ export function MediaPreview({ media, onViewQueue }: MediaPreviewProps) {
       const dir = settings.downloadDirectory || '.';
       const filename = `${sanitizeFilename(media.title)}.${selectedFormat.ext}`;
       const outputPath = `${dir}\\${filename}`;
-      const destination = await startDownload(media, selectedFormat, outputPath);
+      await startDownload(media, selectedFormat, outputPath);
 
       toast({
         variant: 'success',
-        title: 'Download completed',
-        description: destination,
+        title: 'Download started',
+        description: 'Track progress in the Downloads queue.',
         action: onViewQueue ? (
           <Button size="sm" variant="outline" onClick={onViewQueue}>
             View queue

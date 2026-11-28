@@ -39,6 +39,7 @@ dirs = "6.0"
 notify = "6.1"
 reqwest = { version = "0.12", features = ["stream"] }
 tauri-plugin-dialog = "2"
+tauri-plugin-notification = "2"
 base64 = "0.23.1"
 
 [features]

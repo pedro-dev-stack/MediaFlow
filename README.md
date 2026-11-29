@@ -1,82 +1,102 @@
 # MediaFlow Desktop
 
-Uma aplicação desktop premium para gerenciamento, extração e download de mídias.
+Aplicação desktop para download e extração de mídias de diversas plataformas.
 
-## Status do Projeto
+**Stack:** React 19 + TypeScript · Rust + Tauri 2 · yt-dlp · FFmpeg
 
-✅ **Frontend:** Estrutura completa (React 19, TypeScript strict)
-✅ **Backend:** Rust + Tauri 2 configurado
-✅ **Extractor:** Implementado (yt-dlp integration)
-✅ **Download Manager:** Estrutura criada
-✅ **Documentação:** Arquitetura e roadmap
+---
 
-## Requisitos para Execução
+## Download
 
-### Mínimos (Funcionalidade Básica)
-- **Node.js 18+** ou **Rust + Tauri CLI**
-- **yt-dlp** (já baixado em `bin/yt-dlp.exe`)
+Baixe o instalador mais recente na página de [Releases](../../releases):
 
-### Completos (Conversão de Arquivos)
-- **FFmpeg** (instalar em `bin/ffmpeg.exe` e `bin/ffprobe.exe`)
+| Arquivo | Descrição |
+|---|---|
+| `mediaflow_x.x.x_x64-setup.exe` | Instalador Windows (recomendado) |
+| `mediaflow_x.x.x_x64_en-US.msi` | Instalador MSI (ambientes corporativos) |
 
-## Como Executar
+> **Nota:** O Windows pode exibir um aviso do SmartScreen. Clique em **"Mais informações" → "Executar assim mesmo"** para continuar. O yt-dlp e FFmpeg já estão incluídos — não é necessário instalar nada separado.
 
-### Desenvolvimento Frontend
+---
+
+## Sites Suportados
+
+### ✅ Funcionando
+
+| Plataforma | Vídeo | Áudio |
+|---|---|---|
+| YouTube | ✅ | ✅ |
+| YouTube Music | ✅ | ✅ |
+| TikTok | ✅ | ✅ |
+| Twitch (VODs e clips) | ✅ | ✅ |
+| Dailymotion | ✅ | ✅ |
+| Twitter / X | ✅ | ✅ |
+| Reddit | ✅ | ✅ |
+| Vimeo | ✅ | ✅ |
+| Facebook | ✅ | ✅ |
+| SoundCloud | — | ✅ |
+| Bandcamp | — | ✅ |
+
+### ⚠️ Com Limitações
+
+| Plataforma | Status | Motivo |
+|---|---|---|
+| Instagram | ❌ Indisponível | O Instagram bloqueia ativamente requisições externas e exige sessão autenticada via cookies do browser. Não há solução estável no momento. |
+
+> O yt-dlp suporta mais de 1000 sites no total. Consulte a [lista completa](https://github.com/yt-dlp/yt-dlp/blob/master/supportedsites.md).
+
+---
+
+## Para Desenvolvedores
+
+### Requisitos
+
+- Node.js 22 LTS + pnpm
+- Rust + Cargo
+- Tauri CLI (`cargo install tauri-cli`)
+
+### Executar em desenvolvimento
+
 ```bash
 pnpm install
-pnpm dev
+pnpm tauri dev
 ```
 
-### Desenvolvimento Tauri (Desktop)
+### Build para produção
+
 ```bash
-cd src-tauri
-cargo tauri dev
+pnpm tauri build
 ```
 
-### Build para Produção
-```bash
-# Frontend
-pnpm typecheck
-pnpm build
+Os instaladores são gerados em `src-tauri/target/release/bundle/`.
 
-# Tauri Desktop
-cargo tauri build
-```
-
-## Estrutura do Projeto
+### Estrutura do projeto
 
 ```
 mediaflow/
-├── src/              # Frontend React + TypeScript
-│   ├── app/          # App component
-│   ├── components/   # UI Components
-│   ├── features/     # Feature modules
-│   ├── stores/       # Zustand stores
-│   ├── types/        # TypeScript types
-│   └── lib/          # Utilities
-├── src-tauri/        # Backend Rust
-│   ├── src/          # Código Rust
-│   └── Cargo.toml    # Config Rust
-├── bin/              # Ferramentas externas
-│   ├── yt-dlp.exe    # ✅ Baixado
-│   └── ffmpeg.exe    # ⚠️ Instalar manualmente
-├── docs/             # Documentação
-└── README.md
+├── src/                  # Frontend React + TypeScript
+│   ├── app/              # App component
+│   ├── components/       # UI components
+│   ├── features/         # Módulos por funcionalidade
+│   ├── stores/           # Zustand stores
+│   ├── types/            # Tipos TypeScript
+│   └── lib/              # Utilitários
+├── src-tauri/            # Backend Rust
+│   ├── src/
+│   │   ├── commands/     # Comandos Tauri (download, settings)
+│   │   ├── extractor/    # Integração yt-dlp
+│   │   ├── events/       # Eventos de progresso
+│   │   └── types/        # Tipos Rust
+│   └── Cargo.toml
+├── bin/                  # Binários externos (embutidos no instalador)
+│   ├── yt-dlp.exe        # ✅
+│   ├── ffmpeg.exe        # ✅
+│   └── ffprobe.exe       # ✅
+└── docs/                 # Arquitetura e roadmap
 ```
 
-## Instalação do FFmpeg
-
-Para instalar o FFmpeg manualmente:
-
-1. Baixe de: https://www.gyan.dev/ffmpeg/builds/
-2. Extraia para: `bin/ffmpeg.exe` e `bin/ffprobe.exe`
-3. Ou via Chocolatey (como administrador): `choco install ffmpeg -y`
-
-## Problemas Conhecidos
-
-- **Build Vite**: Pode ter problemas com Node.js 24 devido ao esbuild. Use Node.js 22 LTS se possível.
-- **FFmpeg**: Necessário apenas para conversão de formatos. O download básico funciona com yt-dlp.
+---
 
 ## License
 
-MIT - Ver arquivo LICENSE
+MIT — ver arquivo [LICENSE](LICENSE)

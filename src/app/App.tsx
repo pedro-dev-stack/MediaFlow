@@ -118,7 +118,7 @@ function AppShell() {
             GitHub
           </a>
           <a
-            href="https://instagram.com/pedro.stack"
+            href="https://www.instagram.com/pedro.stack?utm_source=ig_web_button_share_sheet&avpt=ZDNlZDc0MzIxNw=="
             target="_blank"
             rel="noopener noreferrer"
             className="text-xs text-muted-foreground hover:text-foreground transition-colors"

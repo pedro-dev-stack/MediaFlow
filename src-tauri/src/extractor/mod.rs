@@ -2,6 +2,9 @@ use crate::types::{MediaFormat, MediaInfo};
 use anyhow::{anyhow, Result};
 use serde_json::Value;
 use tokio::process::Command;
+#[cfg(windows)]
+#[allow(unused_imports)]
+use std::os::windows::process::CommandExt;
 
 pub fn yt_dlp_path() -> std::path::PathBuf {
     let exe = std::env::current_exe().unwrap_or_default();
@@ -14,9 +17,31 @@ pub fn yt_dlp_path() -> std::path::PathBuf {
         return sidecar;
     }
 
-    // Fallback: bin/ relativo à raiz do projeto
-    let dev_binary = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("bin").join(name);
-    if cfg!(debug_assertions) && dev_binary.is_file() { dev_binary } else { sidecar }
+    // Tauri renomeia sidecars com o target triple (ex: yt-dlp-x86_64-pc-windows-gnu.exe)
+    let triple = std::env::consts::ARCH;
+    let os = std::env::consts::OS;
+    let vendor_os = match os {
+        "windows" => format!("{}-pc-windows-gnu", triple),
+        "macos"   => format!("{}-apple-darwin", triple),
+        _         => format!("{}-unknown-linux-gnu", triple),
+    };
+    let sidecar_triple = exe_dir.join(format!("yt-dlp-{}{}", vendor_os, std::env::consts::EXE_SUFFIX));
+    if sidecar_triple.exists() {
+        return sidecar_triple;
+    }
+
+    // Fallback dev: bin/ relativo à raiz do projeto (tenta nome simples e com triple)
+    let manifest_bin = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("bin");
+    let dev_simple = manifest_bin.join(&name);
+    if cfg!(debug_assertions) && dev_simple.is_file() {
+        return dev_simple;
+    }
+    let dev_triple = manifest_bin.join(format!("yt-dlp-{}{}", vendor_os, std::env::consts::EXE_SUFFIX));
+    if cfg!(debug_assertions) && dev_triple.is_file() {
+        return dev_triple;
+    }
+
+    sidecar
 }
 
 pub fn validate_url(url: &str) -> Result<()> {
@@ -27,8 +52,15 @@ pub fn validate_url(url: &str) -> Result<()> {
 
 pub async fn extract_media_info(url: &str) -> Result<MediaInfo> {
     validate_url(url)?;
-    let output = Command::new(yt_dlp_path())
-        .args(["--ignore-config", "--no-playlist", "--playlist-items", "1", "-J", "--", url])
+    let mut cmd = Command::new(yt_dlp_path());
+    cmd.args(["--ignore-config", "--no-playlist", "--playlist-items", "1", "-J", "--", url])
+        .env("TEMP", std::env::temp_dir())
+        .env("TMP", std::env::temp_dir())
+        .env("USERPROFILE", dirs::home_dir().unwrap_or_default())
+        .env("APPDATA", dirs::data_dir().unwrap_or_default());
+    #[cfg(windows)]
+    cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+    let output = cmd
         .output()
         .await
         .map_err(|e| anyhow!("Failed to execute yt-dlp: {}", e))?;

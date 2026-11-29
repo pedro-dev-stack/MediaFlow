@@ -34,14 +34,16 @@ function isAudioFormat(format: MediaFormat): boolean {
 }
 
 function sanitizeFilename(name: string): string {
-  return (
-    name
-      // eslint-disable-next-line no-control-regex
-      .replace(/[<>:"/\\|?*%\u0000-\u001f]/g, '_')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, 120) || 'media'
-  );
+  const cleaned = name
+    // eslint-disable-next-line no-control-regex
+    .replace(/[<>:"/\\|?*%\u0000-\u001f]/g, '_')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/[. ]+$/, '') // sem ponto/espaço no final
+    .slice(0, 120);
+  // Nomes reservados do Windows
+  const reserved = /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/i;
+  return reserved.test(cleaned) ? `_${cleaned}` : cleaned || 'media';
 }
 
 function formatExtractDate(value: unknown): string {
@@ -97,9 +99,18 @@ export function MediaPreview({ media, onViewQueue }: MediaPreviewProps) {
     setIsStarting(true);
     try {
       const { settings } = useMediaStore.getState();
-      const dir = settings.downloadDirectory || '.';
+      const dir = settings.downloadDirectory?.trim() || '';
       const filename = `${sanitizeFilename(media.title)}.${selectedFormat.ext}`;
-      const outputPath = `${dir}\\${filename}`;
+      const outputPath = dir ? `${dir}\\${filename}` : filename;
+
+      // DIAGNÓSTICO TEMPORÁRIO — remove após resolver o bug
+      const diag = await invoke<string>('diagnose_download', {
+        url: media.webpageUrl,
+        formatId: selectedFormat.formatId,
+        outputPath,
+      });
+      console.warn('[MediaFlow Diag]', diag);
+
       await startDownload(media, selectedFormat, outputPath);
 
       toast({

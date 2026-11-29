@@ -4,9 +4,12 @@ use std::{
 };
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::{io::{AsyncBufReadExt, BufReader}, process::Command};
+#[cfg(windows)]
+#[allow(unused_imports)]
+use std::os::windows::process::CommandExt;
 
 use crate::{
-    events::{DownloadDoneEvent, DownloadErrorEvent, DownloadProgressEvent},
+    events::{DownloadDoneEvent, DownloadErrorEvent},
     extractor::{extract_media_info, yt_dlp_path},
     types::{AppSettings, HistoryEntry, MediaInfo},
 };
@@ -96,14 +99,7 @@ pub async fn start_download_handler(
     let format_id = formatId;
     let output_path = outputPath;
     let source_name = sourceName;
-    let p = std::path::PathBuf::from(&output_path);
-    let output = if p.components().count() <= 1 {
-        dirs::download_dir()
-            .unwrap_or_else(|| std::path::PathBuf::from("."))
-            .join(&output_path)
-    } else {
-        p
-    };
+    let output = resolve_output_path(&output_path);
 
     if let Some(parent) = output.parent() {
         tokio::fs::create_dir_all(parent).await.map_err(|e| e.to_string())?;
@@ -119,40 +115,42 @@ pub async fn start_download_handler(
         map.insert(job_id.clone(), cancel_tx);
     }
 
+    // Usa o diretório pai do arquivo de saída como cwd do processo
+    let work_dir = output.parent()
+        .map(|p| p.to_path_buf())
+        .unwrap_or_else(|| dirs::download_dir().unwrap_or_else(|| std::path::PathBuf::from(".")));
+
     let mut child = Command::new(yt_dlp_path())
         .args([
             "-f", &format_id,
             "-o", &output_str,
-            "--newline",
-            "--progress-template", "%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s",
+            "--no-part",
+            "--no-progress",
+            "--print", "after_move:filepath",
             "--", &url,
         ])
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::null())
+        .current_dir(&work_dir)
+        .env("TEMP", std::env::temp_dir())
+        .env("TMP", std::env::temp_dir())
+        .env("USERPROFILE", dirs::home_dir().unwrap_or_default())
+        .env("APPDATA", dirs::data_dir().unwrap_or_default())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
+        .creation_flags(0x08000000)
         .spawn()
         .map_err(|e| format!("Failed to start yt-dlp: {e}"))?;
 
-    let stdout = child.stdout.take().unwrap();
-    let mut lines = BufReader::new(stdout).lines();
-    let app_clone = app.clone();
-    let job_id_clone = job_id.clone();
+    let stderr = child.stderr.take().unwrap();
+    let mut err_lines = BufReader::new(stderr).lines();
 
-    // Lê progresso em task separada
-    tokio::spawn(async move {
-        while let Ok(Some(line)) = lines.next_line().await {
-            let parts: Vec<&str> = line.trim().splitn(3, '|').collect();
-            if parts.len() == 3 {
-                let pct = parts[0].trim().trim_end_matches('%').parse::<f64>().unwrap_or(0.0);
-                let speed = parts[1].trim().to_string();
-                let eta = parts[2].trim().to_string();
-                let _ = app_clone.emit("download-progress", DownloadProgressEvent {
-                    job_id: job_id_clone.clone(),
-                    progress: pct,
-                    speed: if speed == "Unknown" { None } else { Some(speed) },
-                    eta: if eta == "Unknown" { None } else { Some(eta) },
-                });
-            }
+    // Coleta stderr em background
+    let stderr_collector = tokio::spawn(async move {
+        let mut buf = String::new();
+        while let Ok(Some(line)) = err_lines.next_line().await {
+            buf.push_str(&line);
+            buf.push('\n');
         }
+        buf
     });
 
     // Aguarda processo ou cancelamento
@@ -175,7 +173,13 @@ pub async fn start_download_handler(
     }
 
     if !status.success() {
-        let err = "yt-dlp exited with error".to_string();
+        let stderr_output = stderr_collector.await.unwrap_or_default();
+        let err = stderr_output.lines()
+            .filter(|l| !l.is_empty())
+            .find(|l| l.contains("ERROR:") || l.contains("OSError"))
+            .or_else(|| stderr_output.lines().filter(|l| !l.is_empty()).last())
+            .unwrap_or("yt-dlp exited with error")
+            .to_string();
         let _ = app.emit("download-error", DownloadErrorEvent { job_id, error: err.clone() });
         return Err(err);
     }
@@ -236,7 +240,56 @@ pub async fn fetch_image(url: String) -> Result<String, String> {
     Ok(format!("data:image/jpeg;base64,{b64}"))
 }
 
+/// Retorna o caminho exato que o yt-dlp usaria + stderr completo para diagnóstico.
+#[tauri::command]
+pub async fn diagnose_download(
+    url: String,
+    #[allow(non_snake_case)] formatId: String,
+    #[allow(non_snake_case)] outputPath: String,
+) -> Result<String, String> {
+    let output = resolve_output_path(&outputPath);
+    let output_str = output.to_string_lossy().to_string();
+    let work_dir = output.parent()
+        .map(|p| p.to_path_buf())
+        .unwrap_or_else(|| dirs::download_dir().unwrap_or_else(|| std::path::PathBuf::from(".")));
+
+    let mut cmd = Command::new(yt_dlp_path());
+    cmd.args(["-f", &formatId, "-o", &output_str, "--print", "filename", "--", &url])
+        .current_dir(&work_dir)
+        .env("TEMP", std::env::temp_dir())
+        .env("TMP", std::env::temp_dir())
+        .env("USERPROFILE", dirs::home_dir().unwrap_or_default())
+        .env("APPDATA", dirs::data_dir().unwrap_or_default());
+    #[cfg(windows)]
+    cmd.creation_flags(0x08000000);
+    let out = cmd.output().await.map_err(|e| e.to_string())?;
+    let stdout = String::from_utf8_lossy(&out.stdout).to_string();
+    let stderr = String::from_utf8_lossy(&out.stderr).to_string();
+    Ok(format!("resolved_path={output_str}\nwork_dir={work_dir:?}\nyt-dlp_filename={stdout}stderr={stderr}"))
+}
+
 // ── Helpers ───────────────────────────────────────────────────────────────────
+
+/// Resolve o caminho de saída para um PathBuf absoluto e válido no Windows.
+/// Garante que caminhos relativos ou sem diretório usem a pasta Downloads.
+fn resolve_output_path(output_path: &str) -> std::path::PathBuf {
+    let p = std::path::PathBuf::from(output_path);
+
+    // Caminho absoluto válido: tem prefixo de disco (ex: C:\...)
+    if p.is_absolute() && p.components().count() > 1 {
+        return p;
+    }
+
+    // Qualquer outro caso (relativo, só filename, \filename, etc.)
+    // Extrai apenas o nome do arquivo e coloca na pasta Downloads
+    let filename = p.file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| "media".to_string());
+
+    dirs::download_dir()
+        .unwrap_or_else(|| std::path::PathBuf::from("."))
+        .join(filename)
+}
 
 async fn append_history(app: &AppHandle, entry: HistoryEntry) -> anyhow::Result<()> {
     let path = history_path(app);

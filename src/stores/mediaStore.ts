@@ -134,8 +134,8 @@ export const useMediaStore = create<MediaState>()(
           };
           set((state) => ({ downloadQueue: [job, ...state.downloadQueue] }));
 
-          // Fire-and-forget — progresso chega via eventos
-          invoke('start_download_handler', {
+          // Usa o retorno do invoke como fonte de verdade; evento download-done é redundante
+          invoke<string>('start_download_handler', {
             jobId: id,
             url: media.webpageUrl,
             formatId: format.formatId,
@@ -144,6 +144,9 @@ export const useMediaStore = create<MediaState>()(
             sourceName: media.sourceName,
             ext: format.ext,
             quality: format.quality,
+          }).then((outputPath) => {
+            updateJob(id, { status: 'completed', progress: 100, outputPath });
+            useMediaStore.getState().loadHistory();
           }).catch((error) => {
             if (error !== 'Cancelled') {
               updateJob(id, { status: 'failed', error: String(error) });
@@ -161,7 +164,7 @@ export const useMediaStore = create<MediaState>()(
           const job = get().downloadQueue.find((j) => j.id === jobId);
           if (!job) return;
           updateJob(jobId, { status: 'downloading', progress: 0, error: undefined });
-          invoke('start_download_handler', {
+          invoke<string>('start_download_handler', {
             jobId,
             url: job.mediaInfo.webpageUrl,
             formatId: job.format.formatId,
@@ -170,6 +173,9 @@ export const useMediaStore = create<MediaState>()(
             sourceName: job.mediaInfo.sourceName,
             ext: job.format.ext,
             quality: job.format.quality,
+          }).then((outputPath) => {
+            updateJob(jobId, { status: 'completed', progress: 100, outputPath });
+            useMediaStore.getState().loadHistory();
           }).catch((error) => {
             if (error !== 'Cancelled') {
               updateJob(jobId, { status: 'failed', error: String(error) });

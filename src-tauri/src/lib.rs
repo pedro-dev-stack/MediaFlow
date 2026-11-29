@@ -21,6 +21,7 @@ pub fn run() {
             commands::cancel_download_handler,
             commands::pick_download_folder,
             commands::fetch_image,
+            commands::diagnose_download,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

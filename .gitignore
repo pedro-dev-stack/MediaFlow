@@ -1,0 +1,131 @@
+# ===================================================================
+# MediaFlow - Root .gitignore
+# Covers both MediaFlow (Desktop) and MediaFlow_android
+# ===================================================================
+
+# ===================================================================
+# DESKTOP (MediaFlow/) - React + Tauri + Rust
+# ===================================================================
+
+# Dependencies
+MediaFlow/node_modules/
+MediaFlow/.pnpm-store/
+
+# Build outputs
+MediaFlow/dist/
+MediaFlow/build/
+
+# Rust / Tauri
+MediaFlow/src-tauri/target/
+MediaFlow/src-tauri/gen/
+MediaFlow/*.pdb
+
+# Binaries (too large for git)
+MediaFlow/bin/
+MediaFlow/src-tauri/bin/
+
+# Logs
+MediaFlow/*.log
+MediaFlow/npm-debug.log*
+MediaFlow/pnpm-debug.log*
+
+# Editor
+MediaFlow/.vscode/settings.json
+MediaFlow/.idea/
+MediaFlow/*.suo
+MediaFlow/*.idb
+MediaFlow/*.swp
+MediaFlow/*.swo
+
+# Vite cache
+MediaFlow/.vite/
+
+# Env
+MediaFlow/.env
+MediaFlow/.env.local
+MediaFlow/.env.*.local
+
+# OS
+MediaFlow/.DS_Store
+MediaFlow/Thumbs.db
+
+# Loose media files
+MediaFlow/*.mp4
+MediaFlow/*.webm
+MediaFlow/*.mkv
+MediaFlow/*.avi
+MediaFlow/*.mov
+
+# ===================================================================
+# ANDROID (MediaFlow_android/) - Kotlin + Gradle
+# ===================================================================
+
+# Gradle
+MediaFlow_android/.gradle/
+MediaFlow_android/build/
+MediaFlow_android/*/build/
+MediaFlow_android/gradlew
+MediaFlow_android/gradlew.bat
+MediaFlow_android/local.properties
+
+# Android Studio
+MediaFlow_android/.idea/
+MediaFlow_android/.kotlin/
+MediaFlow_android/*.iml
+MediaFlow_android/app/*.iml
+
+# Build outputs
+MediaFlow_android/app/build/
+MediaFlow_android/*.apk
+MediaFlow_android/*.aab
+MediaFlow_android/*.ap_
+MediaFlow_android/*.apks
+MediaFlow_android/*.keystore
+MediaFlow_android/*.jks
+
+# Kotlin
+MediaFlow_android/*.hprof
+
+# Logs
+MediaFlow_android/*.log
+
+# OS
+MediaFlow_android/.DS_Store
+MediaFlow_android/Thumbs.db
+
+# ===================================================================
+# GENERAL / ROOT
+# ===================================================================
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# Logs
+*.log
+logs/
+
+# Temp
+*.tmp
+*.temp
+.tmp/
+.temp/
+
+# Backup
+*.bak
+*.backup
+*~
+
+# Environment
+.env
+.env.local
+.env.*.local

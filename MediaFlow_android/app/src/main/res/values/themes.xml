@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Base application theme. -->
+    <style name="Theme.MediaFlow" parent="android:Theme.Material.NoActionBar">
+        <!-- Colors are provided by Compose MaterialTheme, no XML attributes needed -->
+    </style>
+</resources>

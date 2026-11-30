@@ -1,0 +1,112 @@
+<resources>
+    <string name="app_name">MediaFlow</string>
+    <string name="home">Home</string>
+    <string name="downloads">Downloads</string>
+    <string name="queue">Queue</string>
+    <string name="library">Library</string>
+    <string name="converter">Converter</string>
+    <string name="history">History</string>
+    <string name="settings">Settings</string>
+
+    <!-- Home -->
+    <string name="enter_url_hint">Paste a video or audio URL here</string>
+    <string name="analyze">Analyze</string>
+    <string name="analyzing">Analyzing…</string>
+    <string name="no_recent_downloads">No recent downloads</string>
+    <string name="active_downloads">%d active</string>
+
+    <!-- Download/Queue -->
+    <string name="download_queue">Download Queue</string>
+    <string name="no_downloads_yet">No downloads yet</string>
+    <string name="download_started">Download started</string>
+    <string name="download_completed">Download completed</string>
+    <string name="download_failed">Download failed</string>
+    <string name="download_cancelled">Download cancelled</string>
+    <string name="cancel">Cancel</string>
+    <string name="retry">Retry</string>
+    <string name="remove">Remove</string>
+    <string name="clear_finished">Clear finished</string>
+    <string name="progress_percent">%d%%</string>
+    <string name="downloading">Downloading</string>
+    <string name="processing">Processing</string>
+    <string name="completed">Completed</string>
+    <string name="failed">Failed</string>
+    <string name="cancelled">Cancelled</string>
+    <string name="pending">Pending</string>
+    <string name="unknown_size">Unknown size</string>
+    <string name="speed_format">%s/s</string>
+    <string name="eta_format">ETA: %s</string>
+
+    <!-- Library -->
+    <string name="library_videos">Videos</string>
+    <string name="library_audio">Audio</string>
+    <string name="library_empty">Your library is empty</string>
+    <string name="search_hint">Search media…</string>
+    <string name="sort_by">Sort by</string>
+    <string name="sort_date_desc">Date (newest)</string>
+    <string name="sort_date_asc">Date (oldest)</string>
+    <string name="sort_name_asc">Name (A-Z)</string>
+    <string name="sort_name_desc">Name (Z-A)</string>
+    <string name="sort_size_desc">Size (largest)</string>
+    <string name="sort_size_asc">Size (smallest)</string>
+
+    <!-- Converter -->
+    <string name="converter_title">Media Converter</string>
+    <string name="select_file">Select file</string>
+    <string name="output_format">Output format</string>
+    <string name="video_formats">Video Formats</string>
+    <string name="audio_formats">Audio Formats</string>
+    <string name="quality">Quality</string>
+    <string name="bitrate">Bitrate</string>
+    <string name="resolution">Resolution</string>
+    <string name="start_conversion">Start Conversion</string>
+    <string name="converting">Converting…</string>
+    <string name="conversion_complete">Conversion complete</string>
+    <string name="conversion_failed">Conversion failed</string>
+
+    <!-- History -->
+    <string name="history_title">History</string>
+    <string name="history_empty">No history yet</string>
+    <string name="clear_history">Clear history</string>
+    <string name="history_item_format" formatted="false">%s • %s • %s</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="download_folder">Download folder</string>
+    <string name="choose_folder">Choose folder</string>
+    <string name="concurrent_downloads">Concurrent downloads</string>
+    <string name="default_quality">Default quality</string>
+    <string name="default_format">Default format</string>
+    <string name="notifications">Notifications</string>
+    <string name="theme">Theme</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="storage_management">Storage management</string>
+    <string name="app_info">App info</string>
+    <string name="version">Version</string>
+    <string name="about">About</string>
+    <string name="appearance">Appearance</string>
+
+    <!-- Errors -->
+    <string name="error_invalid_url">Invalid URL</string>
+    <string name="error_network">Network error</string>
+    <string name="error_extraction_failed">Failed to extract media info</string>
+    <string name="error_download_failed">Download failed</string>
+    <string name="error_conversion_failed">Conversion failed</string>
+    <string name="error_unsupported_source">Unsupported source</string>
+    <string name="error_permission_denied">Permission denied</string>
+    <string name="error_unknown">Unknown error</string>
+
+    <!-- Common -->
+    <string name="ok">OK</string>
+    <string name="dismiss">Dismiss</string>
+    <string name="close">Close</string>
+    <string name="save">Save</string>
+    <string name="delete">Delete</string>
+    <string name="share">Share</string>
+    <string name="play">Play</string>
+    <string name="more_options">More options</string>
+    <string name="file_size_format" formatted="false">%.1f %s</string>
+    <string name="duration_format" formatted="false">%02d:%02d:%02d</string>
+</resources>

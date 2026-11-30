@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <include domain="database" path="mediaflow.db" />
+    <include domain="sharedpref" path="settings.preferences_pb" />
+    <include domain="file" path="." />
+    <exclude domain="file" path="cache" />
+</full-backup-content>

@@ -1,4 +1,4 @@
-![MediaFlow Banner](MediaFlow/public/Banner_MediaFlow.png)
+![MediaFlow Banner](Banner_MediaFlow.png)
 
 # MediaFlow
 

@@ -1,0 +1,50 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+build/
+
+# Rust / Tauri
+src-tauri/target/
+*.pdb
+
+# Tauri generated (regenerated on build)
+src-tauri/gen/
+
+# Binaries (pesados demais para o git)
+bin/
+src-tauri/bin/
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Editor
+.vscode/settings.json
+.idea/
+*.suo
+*.idb
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Env
+.env
+.env.local
+.env.*.local
+
+# Vite cache
+.vite/
+
+# Arquivos de mídia soltos
+*.mp4
+*.webm
+*.mkv
+*.avi
+*.mov

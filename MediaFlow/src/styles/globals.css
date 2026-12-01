@@ -1,0 +1,180 @@
+@import "tailwindcss" source(none);
+@source "../";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --color-background: hsl(var(--background));
+  --color-foreground: hsl(var(--foreground));
+  --color-card: hsl(var(--card));
+  --color-card-foreground: hsl(var(--card-foreground));
+  --color-popover: hsl(var(--popover));
+  --color-popover-foreground: hsl(var(--popover-foreground));
+  --color-primary: hsl(var(--primary));
+  --color-primary-foreground: hsl(var(--primary-foreground));
+  --color-secondary: hsl(var(--secondary));
+  --color-secondary-foreground: hsl(var(--secondary-foreground));
+  --color-muted: hsl(var(--muted));
+  --color-muted-foreground: hsl(var(--muted-foreground));
+  --color-accent: hsl(var(--accent));
+  --color-accent-foreground: hsl(var(--accent-foreground));
+  --color-surface: hsl(var(--surface));
+  --color-destructive: hsl(var(--destructive));
+  --color-destructive-foreground: hsl(var(--destructive-foreground));
+  --color-success: hsl(var(--success));
+  --color-success-foreground: hsl(var(--success-foreground));
+  --color-warning: hsl(var(--warning));
+  --color-warning-foreground: hsl(var(--warning-foreground));
+  --color-info: hsl(var(--info));
+  --color-info-foreground: hsl(var(--info-foreground));
+  --color-border: hsl(var(--border));
+  --color-input: hsl(var(--input));
+  --color-ring: hsl(var(--ring));
+}
+
+@theme {
+  --animate-fade-in: fade-in 160ms ease-out;
+  --animate-pop-in: pop-in 120ms ease-out;
+  --animate-slide-in-right: slide-in-right 180ms ease-out;
+  --animate-indeterminate: indeterminate 1.4s ease-in-out infinite;
+  @keyframes fade-in { from { opacity: 0; } }
+  @keyframes pop-in { from { opacity: 0; transform: scale(.98); } }
+  @keyframes slide-in-right { from { opacity: 0; transform: translateX(1rem); } }
+  @keyframes indeterminate {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(250%); }
+  }
+}
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 228 14% 10%;
+    --card: 0 0% 100%;
+    --card-foreground: 228 14% 10%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 228 14% 10%;
+    --primary: 250 85% 58%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 228 16% 94%;
+    --secondary-foreground: 228 14% 15%;
+    --muted: 228 16% 95%;
+    --muted-foreground: 228 8% 42%;
+    --accent: 228 16% 93%;
+    --accent-foreground: 228 14% 12%;
+    --surface: 228 16% 96%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 142 71% 35%;
+    --success-foreground: 0 0% 100%;
+    --warning: 38 92% 45%;
+    --warning-foreground: 228 14% 10%;
+    --info: 199 89% 42%;
+    --info-foreground: 0 0% 100%;
+    --border: 228 14% 88%;
+    --input: 228 14% 85%;
+    --ring: 250 85% 58%;
+    --radius: 0.5rem;
+  }
+
+  .dark {
+    --background: 228 11% 7%; /* #101114 */
+    --foreground: 0 0% 96%; /* #f5f5f5 */
+    --card: 228 11% 10%;
+    --card-foreground: 0 0% 96%;
+    --popover: 228 11% 11%;
+    --popover-foreground: 0 0% 96%;
+    --primary: 250 90% 66%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 228 9% 17%;
+    --secondary-foreground: 0 0% 96%;
+    --muted: 228 9% 15%;
+    --muted-foreground: 225 6% 62%;
+    --accent: 228 9% 18%;
+    --accent-foreground: 0 0% 98%;
+    --surface: 228 10% 13%;
+    --destructive: 0 72% 55%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 142 70% 42%;
+    --success-foreground: 0 0% 100%;
+    --warning: 38 92% 50%;
+    --warning-foreground: 228 11% 7%;
+    --info: 199 89% 48%;
+    --info-foreground: 0 0% 100%;
+    --border: 228 8% 20%;
+    --input: 228 8% 24%;
+    --ring: 250 90% 66%;
+  }
+
+  * {
+    border-color: hsl(var(--border));
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  html {
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-size: 16px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
+    overscroll-behavior: none; /* sem "rubber band" em app desktop */
+  }
+
+  ::selection {
+    background-color: hsl(var(--primary) / 0.3);
+  }
+
+  /* Scrollbar discreta */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--muted-foreground) / 0.35) transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  *::-webkit-scrollbar-thumb {
+    background-color: hsl(var(--muted-foreground) / 0.3);
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: hsl(var(--muted-foreground) / 0.5);
+  }
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+@layer utilities {
+  .scrollbar-hide {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+    overflow-x: hidden;
+  }
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

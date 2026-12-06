@@ -1,4 +1,4 @@
-import { DownloadCloud, RotateCcw, Trash2, X } from 'lucide-react';
+import { DownloadCloud, Pause, Play, RotateCcw, Trash2, X } from 'lucide-react';
 import { Badge, type BadgeProps } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -8,6 +8,8 @@ import type { DownloadJob } from '@/types';
 interface DownloadQueueProps {
   jobs?: DownloadJob[];
   onCancel?: (jobId: string) => void;
+  onPause?: (jobId: string) => void;
+  onResume?: (jobId: string) => void;
   onRetry?: (jobId: string) => void;
   onRemove?: (jobId: string) => void;
   onClearFinished?: () => void;
@@ -36,6 +38,8 @@ function getStatusMeta(status: string) {
 export function DownloadQueue({
   jobs = [],
   onCancel,
+  onPause,
+  onResume,
   onRetry,
   onRemove,
   onClearFinished,
@@ -127,7 +131,29 @@ export function DownloadQueue({
                 </div>
 
                 {job.error && <p className="mt-2 break-words text-sm text-destructive">{job.error}</p>}
-                <div className="mt-3 flex justify-end gap-1">
+                <div className="mt-3 flex flex-wrap justify-end gap-1">
+                  {job.status === 'paused' && onResume && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => onResume(job.id)}
+                      aria-label={`Resume download of ${title}`}
+                    >
+                      <Play className="h-4 w-4" />
+                      Resume
+                    </Button>
+                  )}
+                  {!isTerminal && job.status !== 'paused' && onPause && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => onPause(job.id)}
+                      aria-label={`Pause download of ${title}`}
+                    >
+                      <Pause className="h-4 w-4" />
+                      Pause
+                    </Button>
+                  )}
                   {!isTerminal && onCancel && (
                     <Button
                       variant="ghost"

@@ -44,10 +44,8 @@ import com.mediaflow.core.utils.handleIntentUrl
 import com.mediaflow.domain.model.DownloadStatus
 import com.mediaflow.domain.usecase.ObserveDownloadsUseCase
 import com.mediaflow.domain.usecase.ObserveSettingsUseCase
-import com.mediaflow.features.converter.ConverterScreen
 import com.mediaflow.features.history.HistoryScreen
 import com.mediaflow.features.home.HomeScreen
-import com.mediaflow.features.library.LibraryScreen
 import com.mediaflow.features.queue.QueueScreen
 import com.mediaflow.features.settings.SettingsScreen
 import com.mediaflow.navigation.MediaFlowBottomBar
@@ -216,8 +214,6 @@ fun MediaFlowApp(
             composable(MediaFlowScreen.Home.route) {
                 HomeScreen(
                     onNavigateToQueue = { navController.navigateTopLevel(MediaFlowScreen.Queue.route) },
-                    onNavigateToLibrary = { navController.navigateTopLevel(MediaFlowScreen.Library.route) },
-                    onNavigateToConverter = { navController.navigateTopLevel(MediaFlowScreen.Converter.route) },
                     onNavigateToHistory = {
                         navController.navigate(MediaFlowScreen.History.route) { launchSingleTop = true }
                     },
@@ -232,16 +228,6 @@ fun MediaFlowApp(
             }
             composable(MediaFlowScreen.Queue.route) {
                 QueueScreen(
-                    onNavigateToHome = { navController.navigateTopLevel(MediaFlowScreen.Home.route) }
-                )
-            }
-            composable(MediaFlowScreen.Library.route) {
-                LibraryScreen(
-                    onNavigateToHome = { navController.navigateTopLevel(MediaFlowScreen.Home.route) }
-                )
-            }
-            composable(MediaFlowScreen.Converter.route) {
-                ConverterScreen(
                     onNavigateToHome = { navController.navigateTopLevel(MediaFlowScreen.Home.route) }
                 )
             }

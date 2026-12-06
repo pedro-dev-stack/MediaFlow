@@ -27,8 +27,9 @@ Both versions share the same core philosophy: **on-device extraction, no server 
 - **Architecture**: Clean Architecture (Domain/Data/Presentation layers)
 - **DI**: Koin (lightweight, no kapt/Hilt)
 - **Database**: Room (SQLite) with KSP
-- **Networking**: OkHttp + Retrofit + Moshi
-- **Extraction**: NewPipeExtractor (on-device, no external binaries)
+- **Networking**: OkHttp 4.12 (sem Retrofit/Moshi — o extrator devolve objetos prontos)
+- **Extraction**: NewPipeExtractor v0.27.1 (on-device, no external binaries)
+- **Muxing**: `MediaMuxer` / `MediaExtractor` da plataforma (sem Media3, sem FFmpeg)
 - **Downloads**: WorkManager + Foreground Service (persistent, survives app kill)
 - **Background**: Kotlin Coroutines + Flow
 - **Image Loading**: Coil
@@ -40,54 +41,43 @@ Both versions share the same core philosophy: **on-device extraction, no server 
 #### 🎬 Media Extraction (On-Device)
 Uses **NewPipeExtractor v0.27.1** for on-device media info extraction — no external binaries, no server required.
 
-Supported sources:
-- **YouTube / YouTube Music** — Videos, playlists, shorts, live streams
-- **SoundCloud** — Tracks, playlists
-- **Twitter / X** — Videos, GIFs
-- **Instagram** — Posts, reels (limited by platform restrictions)
-- **TikTok** — Videos
-- **Vimeo** — Videos
-- **Twitch** — VODs, clips
-- **Reddit** — Videos, GIFs
-- **Facebook** — Videos
-- **Dailymotion** — Videos
+Supported sources (what the extractor actually serves on-device):
+- **YouTube / YouTube Music** — Videos, shorts, live streams
+- **SoundCloud** — Tracks
 - **Bandcamp** — Audio
-- And more via NewPipe's generic extractor
+- **MediaCCC** — Talks
+- **PeerTube** — Videos
+
+> Instagram, Facebook, TikTok, Twitter/X, Twitch, Reddit and Dailymotion are **not** supported:
+the extractor has no service for them and they are blocked upstream. The app says so instead of failing silently.
 
 #### ⬇️ Download Engine
 - **OkHttp-based** downloader with progress reporting
 - **Referer/Origin headers** auto-configured per platform
-- **Partial content (Range)** support for resumable streams
+- **Resumable downloads** — `.part` + `Range` (206/416), continua de onde parou após falha
+- **Free-space check** antes de começar
 - **Stream validation** — rejects HTML/JSON responses, validates media containers
-- **Atomic writes** — downloads to `.tmp`, renames on completion
+- **Merge plan B** — se o mux falhar, o vídeo é salvo sem áudio com aviso
 
 #### 📥 Download Queue & Management
 - **WorkManager** for persistent background downloads (survives reboots)
-- **Foreground Service** with notification (Android 14+ compliant)
-- **Concurrent downloads** (configurable limit)
-- **Pause/Resume/Cancel/Retry** per item
-- **Progress tracking** with speed & ETA
+- **Fila real** (`DownloadScheduler`) — respeita o limite de downloads simultâneos, o resto fica `Queued`
+- **Network constraint** — não começa sem conexão
+- **Cancel / Retry / Remove** por item (cancelar para o Worker de verdade)
+- **Progress tracking** com velocidade e notificação por download
 - **Clear finished** bulk action
 
-#### 🗂 Library & History
-- **Room database** with entities: Media, Downloads, History, Settings
-- **Media Library** — organized by Video/Audio tabs, searchable, sortable
-- **History** — full extraction/download log with timestamps
-- **Media Detail screen** — formats, metadata, playback via Media3/ExoPlayer
-
-#### 🔄 Media Converter
-- **FFmpeg-free** on-device conversion using Media3 Transformer
-- **Format selection**: MP4, WebM, MKV (video) / M4A, MP3, Opus, WebM (audio)
-- **Quality presets**: 1080p, 720p, 480p, 360p + custom bitrate
-- **Progress tracking** with cancellation
+#### 🗂 History
+- **Room database** with entities: Downloads, History, Media, Settings
+- **History** — downloads concluídos, agrupados por dia, com busca e “clear all”
+- **Tocar no item abre o arquivo** no player/galeria do sistema (URI do MediaStore)
+- **Media Detail screen** — formatos e metadados antes de baixar
 
 #### ⚙️ Settings
-- Download folder picker (Storage Access Framework)
-- Concurrent downloads limit (1–5)
-- Default quality & format
+- Download folder picker (Storage Access Framework), ciente do volume (interno ou SD)
+- Concurrent downloads limit (1–5) — aplicado pela fila
 - Theme: System / Light / Dark
 - Notifications toggle
-- Storage management (cache size, clear history)
 
 ### Architecture
 
@@ -100,10 +90,11 @@ com.mediaflow
 ├── data/
 │   ├── engine/
 │   │   ├── NewPipeExtractorEngine   # On-device extraction
-│   │   ├── DownloadEngine           # OkHttp downloader
+│   │   ├── DownloadScheduler        # Fila + limite de simultâneos
+│   │   ├── DownloadEngine           # OkHttp downloader (retomável)
 │   │   ├── DownloadWorker           # WorkManager worker
 │   │   ├── OkHttpDownloader         # Shared HTTP client
-│   │   ├── MediaMerger              # Mux audio+video (Media3)
+│   │   ├── MediaMerger              # Mux audio+video (MediaMuxer)
 │   │   ├── MediaFileProbe           # Container validation
 │   │   └── MediaStorePublisher      # MediaStore insertion
 │   ├── local/
@@ -132,17 +123,13 @@ com.mediaflow
 │   │   ├── HomeScreen, HomeViewModel, MediaDetailScreen
 │   ├── queue/
 │   │   ├── QueueScreen, QueueViewModel
-│   ├── library/
-│   │   └── LibraryScreen
-│   ├── converter/
-│   │   └── ConverterScreen
 │   ├── history/
 │   │   ├── HistoryScreen, HistoryViewModel
 │   └── settings/
 │       ├── SettingsScreen, SettingsViewModel
 ├── navigation/
 │   ├── MediaFlowScreen      # Sealed routes + serialization
-│   └── MediaFlowBottomBar   # Animated gradient pill bottom bar
+│   └── MediaFlowBottomBar   # Barra flat (Home · Queue · Settings) com indicador de 2dp
 ├── di/                      # Koin modules
 ├── MediaFlowApplication     # App init, Koin, WorkManager
 └── MainActivity             # Compose navigation host
@@ -153,13 +140,13 @@ com.mediaflow
 | Permission | Purpose |
 |------------|---------|
 | `INTERNET` | Network access for extraction & downloads |
-| `ACCESS_NETWORK_STATE` | Connectivity checks |
+| `ACCESS_NETWORK_STATE` | Connectivity checks / network constraint |
 | `FOREGROUND_SERVICE` + `FOREGROUND_SERVICE_DATA_SYNC` | Persistent downloads |
-| `WAKE_LOCK` | Keep CPU alive during downloads |
 | `POST_NOTIFICATIONS` | Download progress & completion notifications |
-| `READ_MEDIA_IMAGES/VIDEO/AUDIO` | Scoped storage read (Android 13+) |
-| `MANAGE_EXTERNAL_STORAGE` | Full storage access for download folder (opt-in) |
-| `READ_EXTERNAL_STORAGE` (maxSdkVersion=32) | Legacy support |
+| `WRITE_EXTERNAL_STORAGE` (maxSdkVersion=28) | Publicar arquivos no Android 7–9 |
+
+No Android 10+ os arquivos vão para o **MediaStore**: nenhuma permissão de armazenamento
+é solicitada (nada de `MANAGE_EXTERNAL_STORAGE` ou `READ_MEDIA_*`).
 
 ### Build & Run
 
@@ -167,14 +154,14 @@ com.mediaflow
 # Requirements: JDK 21, Android SDK 35
 cd MediaFlow_android
 ./gradlew assembleDebug        # Debug APK
-./gradlew assembleRelease      # Signed Release APK (uses mediaflow.keystore)
+./gradlew assembleRelease      # Release APK assinado
 ./gradlew installDebug         # Install to connected device
 ```
 
-**Keystore** (for release builds):
-- File: `mediaflow.keystore`
-- Store/Key password: `mediaflow123`
-- Key alias: `mediaflow`
+> **Assinatura**: o release lê `MediaFlow_android/keystore.properties`
+> (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) ou as variáveis
+> `MEDIAFLOW_STORE_FILE`, `MEDIAFLOW_STORE_PASSWORD`, `MEDIAFLOW_KEY_ALIAS`,
+> `MEDIAFLOW_KEY_PASSWORD`. O arquivo é ignorado pelo git — nenhuma senha no build script.
 
 ---
 
@@ -328,8 +315,7 @@ The installer is unsigned. Windows SmartScreen will show a warning. Click **"Mor
 |----------|----------|-------|
 | **Windows Desktop** | `mediaflow_x.x.x_x64-setup.exe` | NSIS installer (recommended) |
 | **Windows Desktop** | `mediaflow_x.x.x_x64_en-US.msi` | MSI for managed environments |
-| **Android** | `app-release.apk` | Signed with `mediaflow.keystore` |
-| **Android** | `app-release.aab` | For Play Store (if published) |
+| **Android** | `app-release.apk` | ~17 MB, assinado via `keystore.properties` / env |
 
 ---
 
@@ -346,16 +332,18 @@ The installer is unsigned. Windows SmartScreen will show a warning. Click **"Mor
 
 ### Android
 
-- [x] NewPipeExtractor integration
-- [x] Download engine with WorkManager
-- [x] Queue, Library, History, Converter screens
-- [x] Settings (folder, theme, concurrent downloads)
-- [ ] FFmpeg-based conversion (Media3 Transformer)
+- [x] NewPipeExtractor integration (YouTube, SoundCloud, Bandcamp, MediaCCC, PeerTube)
+- [x] Download engine com WorkManager, retomada e fila com limite
+- [x] Telas: Home, Queue, History, Settings
+- [x] Histórico abre o arquivo baixado no app do sistema
+- [x] Settings (pasta, tema, downloads simultâneos, notificações)
+- [ ] Pausar / retomar download
 - [ ] Playlist support
 - [ ] Subtitle download
 - [ ] SponsorBlock integration
 - [ ] Auto-update check
 - [ ] Backup/restore settings
+- [ ] Testes automatizados
 
 ---
 
@@ -365,7 +353,7 @@ The installer is unsigned. Windows SmartScreen will show a warning. Click **"Mor
 
 > This project uses third-party dependencies with their own licenses:
 > - **Desktop**: [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Unlicense), [FFmpeg](https://ffmpeg.org/) (LGPL/GPL)
-> - **Android**: [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor) (GPL-3.0), [OkHttp](https://square.github.io/okhttp/) (Apache-2.0), [Room](https://developer.android.com/training/data-storage/room) (Apache-2.0), [Media3](https://developer.android.com/media/media3) (Apache-2.0)
+> - **Android**: [NewPipeExtractor](https://github.com/TeamNewPipe/NewPipeExtractor) (GPL-3.0), [OkHttp](https://square.github.io/okhttp/) (Apache-2.0), [Room](https://developer.android.com/training/data-storage/room) (Apache-2.0)
 
 ---
 

@@ -6,15 +6,18 @@ import android.content.Context
 import android.content.pm.ServiceInfo
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.mediaflow.data.local.AppDatabase
-import com.mediaflow.data.repository.HistoryRepositoryImpl
+import com.mediaflow.data.local.entity.HistoryEntity
 import com.mediaflow.domain.repository.HistoryRepository
+import com.mediaflow.domain.repository.SettingsRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -27,9 +30,9 @@ class DownloadWorker(
 
     private val db: AppDatabase by inject()
     private val engine: DownloadEngine by inject()
-    private val historyRepository: HistoryRepository by lazy {
-        HistoryRepositoryImpl(db.historyDao())
-    }
+    private val scheduler: DownloadScheduler by inject()
+    private val settingsRepository: SettingsRepository by inject()
+    private val historyRepository: HistoryRepository by inject()
 
     companion object {
         const val KEY_JOB_ID = "job_id"
@@ -40,18 +43,32 @@ class DownloadWorker(
         const val KEY_TITLE = "title"
         const val KEY_OUTPUT = "output_path_result"
         const val CHANNEL_ID = "mediaflow_downloads"
-        const val NOTIFICATION_ID = 1001
+        const val NOTIFICATION_ID_BASE = 1000
     }
 
     override suspend fun doWork(): Result {
         val jobId = inputData.getString(KEY_JOB_ID) ?: return Result.failure()
+        return try {
+            performDownload(jobId)
+        } finally {
+            // Libera a vaga da fila e já tenta iniciar o próximo
+            runCatching { scheduler.release(jobId) }
+        }
+    }
+
+    private suspend fun performDownload(jobId: String): Result {
         val rawOutputPath = inputData.getString(KEY_OUTPUT_PATH) ?: return Result.failure()
         val title = inputData.getString(KEY_TITLE) ?: "Downloading..."
 
         val entity = withContext(Dispatchers.IO) { db.downloadDao().getById(jobId) }
         val fileName = File(rawOutputPath).name.ifBlank { "media" }
-        val ext = entity?.ext?.takeIf { it.isNotBlank() }
+        var ext = entity?.ext?.takeIf { it.isNotBlank() }
             ?: fileName.substringAfterLast('.', "mp4")
+
+        // MediaMuxer só escreve WebM a partir do Android 8; antes, entrega MP4
+        if (ext.equals("webm", true) && Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            ext = "mp4"
+        }
 
         val webpageUrl = entity?.url ?: inputData.getString(KEY_URL)
         val downloadUrl = entity?.downloadUrl?.takeIf { it.isNotBlank() }
@@ -63,124 +80,173 @@ class DownloadWorker(
             return failJob(jobId, "No stream URL available. Extract the media again.")
         }
 
+        val settings = runCatching { settingsRepository.observe().first() }.getOrNull()
+        val notificationsEnabled = settings?.notificationsEnabled ?: true
+        val preferredFolder = settings?.downloadDirectory
+
+        val notificationId = notificationIdFor(jobId)
         createNotificationChannel()
-        setForeground(buildForegroundInfo(title, 0))
+        // O serviço em primeiro plano é exigência do sistema para tarefas longas;
+        // a preferência do usuário controla os avisos visíveis.
+        setForeground(buildForegroundInfo(notificationId, title, 0, indeterminate = true))
+
+        // Parcial em filesDir (persistente): permite retomar depois de uma falha
+        val workDir = File(context.filesDir, "partial/$jobId").also { it.mkdirs() }
+        var mergeWarning: String? = null
 
         return try {
-            withContext(Dispatchers.IO) {
-                db.downloadDao().getById(jobId)?.let {
-                    db.downloadDao().update(it.copy(status = "downloading"))
-                }
-            }
+            updateEntity(jobId) { it.copy(status = "downloading", speed = null, error = null) }
 
-            val cacheDir = File(context.cacheDir, "dl_$jobId").also { it.mkdirs() }
-            val videoFile = File(cacheDir, "video.$ext")
-
+            val videoFile = File(workDir, "video.$ext")
             val downloadedVideo = File(
                 engine.download(downloadUrl, videoFile.absolutePath, webpageUrl) { progress ->
-                    reportProgress(jobId, title, progress)
+                    reportProgress(jobId, title, progress, notificationId, notificationsEnabled)
                 }
             )
 
             val finalMedia = if (!audioUrl.isNullOrBlank()) {
-                withContext(Dispatchers.IO) {
-                    db.downloadDao().getById(jobId)?.let {
-                        db.downloadDao().update(it.copy(status = "processing", speed = "Merging"))
-                    }
-                }
-                setForeground(buildForegroundInfo("Merging audio…", 95))
-                val audioFile = File(cacheDir, "audio.tmp")
+                updateEntity(jobId) { it.copy(status = "processing", speed = "Merging") }
+                setForeground(
+                    buildForegroundInfo(notificationId, "Merging audio…", 95, indeterminate = false)
+                )
+
+                val audioFile = File(workDir, "audio.tmp")
                 engine.download(audioUrl, audioFile.absolutePath, webpageUrl) { progress ->
                     val scaled = 50 + (progress.progress / 2)
                     reportProgress(
                         jobId,
                         title,
-                        progress.copy(progress = scaled.coerceAtMost(95), speed = "Audio " + progress.speed)
+                        progress.copy(
+                            progress = scaled.coerceAtMost(95),
+                            speed = "Audio " + progress.speed
+                        ),
+                        notificationId,
+                        notificationsEnabled
                     )
                 }
-                val merged = File(cacheDir, "merged.$ext")
-                withContext(Dispatchers.IO) {
-                    MediaMerger.merge(downloadedVideo, File(audioFile.absolutePath), merged, ext)
+
+                val merged = File(workDir, "merged.$ext")
+                val mergedOk = runCatching {
+                    MediaMerger.merge(downloadedVideo, audioFile, merged, ext)
+                }.isSuccess
+                runCatching { audioFile.delete() }
+
+                if (mergedOk && merged.exists() && merged.length() > 2048L) {
+                    runCatching { downloadedVideo.delete() }
+                    merged
+                } else {
+                    // Plano B: salva o vídeo sem áudio em vez de perder os dois arquivos
+                    mergeWarning = "Saved without audio — the video and audio tracks could not be merged."
+                    runCatching { merged.delete() }
+                    downloadedVideo
                 }
-                runCatching { downloadedVideo.delete() }
-                runCatching { File(audioFile.absolutePath).delete() }
-                merged
             } else {
                 downloadedVideo
             }
 
-            val finalPath = MediaStorePublisher.publish(context, finalMedia, fileName, ext)
-            runCatching { finalMedia.delete() }
-            runCatching { cacheDir.deleteRecursively() }
+            val sizeBytes = if (finalMedia.exists()) finalMedia.length() else 0L
+            val finalUri = MediaStorePublisher.publish(
+                context,
+                finalMedia,
+                fileName,
+                ext,
+                preferredFolder
+            )
+
+            runCatching { workDir.deleteRecursively() }
 
             withContext(Dispatchers.IO) {
-                db.downloadDao().getById(jobId)?.let {
+                db.downloadDao().getById(jobId)?.let { saved ->
                     db.downloadDao().update(
-                        it.copy(
+                        saved.copy(
                             status = "completed",
                             progress = 100,
-                            outputPath = finalPath,
+                            speed = null,
+                            error = mergeWarning,
+                            outputPath = finalUri,
                             completedAt = System.currentTimeMillis()
                         )
                     )
-                }
-                db.downloadDao().getById(jobId)?.let { saved ->
                     historyRepository.insert(
-                        com.mediaflow.data.local.entity.HistoryEntity(
+                        HistoryEntity(
                             id = saved.id,
                             title = saved.title,
                             sourceName = saved.sourceName,
                             url = saved.url,
                             formatId = saved.formatId,
-                            ext = saved.ext,
+                            ext = ext,
                             quality = saved.quality,
-                            outputPath = finalPath,
+                            outputPath = finalUri,
                             completedAt = System.currentTimeMillis(),
-                            fileSize = saved.totalBytes
+                            fileSize = sizeBytes
                         )
                     )
                 }
             }
 
-            showCompletionNotification(title)
-            Result.success(workDataOf(KEY_OUTPUT to finalPath))
+            if (notificationsEnabled) showCompletionNotification(title, notificationId)
+            Result.success(workDataOf(KEY_OUTPUT to finalUri))
         } catch (e: CancellationException) {
+            runCatching { workDir.deleteRecursively() }
             throw e
         } catch (e: Exception) {
-            failJob(jobId, e.message ?: "Download failed")
+            // Mantém o workDir: o próximo Retry continua de onde parou
+            failJob(jobId, friendlyMessage(e))
         }
     }
 
-    private suspend fun reportProgress(jobId: String, title: String, progress: DownloadProgress) {
+    private suspend fun updateEntity(jobId: String, block: (com.mediaflow.data.local.entity.DownloadEntity) -> com.mediaflow.data.local.entity.DownloadEntity) {
         withContext(Dispatchers.IO) {
-            db.downloadDao().getById(jobId)?.let {
-                db.downloadDao().update(
-                    it.copy(
-                        progress = progress.progress,
-                        speed = progress.speed,
-                        downloadedBytes = progress.downloadedBytes,
-                        totalBytes = progress.totalBytes,
-                        status = "downloading"
-                    )
-                )
-            }
+            db.downloadDao().getById(jobId)?.let { db.downloadDao().update(block(it)) }
         }
-        setForeground(buildForegroundInfo(title, progress.progress))
+    }
+
+    private suspend fun reportProgress(
+        jobId: String,
+        title: String,
+        progress: DownloadProgress,
+        notificationId: Int,
+        notificationsEnabled: Boolean
+    ) {
+        updateEntity(jobId) {
+            it.copy(
+                progress = progress.progress,
+                speed = progress.speed,
+                downloadedBytes = progress.downloadedBytes,
+                totalBytes = progress.totalBytes,
+                status = "downloading"
+            )
+        }
+        if (notificationsEnabled) {
+            notifyProgress(title, progress.progress, notificationId)
+        }
     }
 
     private suspend fun failJob(jobId: String, message: String): Result {
-        withContext(Dispatchers.IO) {
-            db.downloadDao().getById(jobId)?.let {
-                db.downloadDao().update(it.copy(status = "failed", error = message))
-            }
-        }
+        updateEntity(jobId) { it.copy(status = "failed", error = message) }
         return Result.failure(workDataOf("error" to message))
     }
+
+    private fun friendlyMessage(e: Exception): String {
+        val raw = e.message?.trim().orEmpty()
+        return when {
+            raw.isEmpty() -> "Download failed."
+            raw.contains("ENOSPC", true) || raw.contains("No space", true) ->
+                "Not enough free space on the device."
+            raw.contains("Failed to connect", true) || raw.contains("timeout", true) ->
+                "Network error. Check the connection and retry."
+            else -> raw
+        }
+    }
+
+    private fun notificationIdFor(jobId: String): Int =
+        NOTIFICATION_ID_BASE + (jobId.hashCode() and 0x00FFFFFF)
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
-                CHANNEL_ID, "Downloads",
+                CHANNEL_ID,
+                "Downloads",
                 NotificationManager.IMPORTANCE_LOW
             ).apply { description = "MediaFlow download progress" }
             val manager = context.getSystemService(NotificationManager::class.java)
@@ -188,34 +254,56 @@ class DownloadWorker(
         }
     }
 
-    private fun buildForegroundInfo(title: String, progress: Int): ForegroundInfo {
+    private fun buildForegroundInfo(
+        notificationId: Int,
+        title: String,
+        progress: Int,
+        indeterminate: Boolean
+    ): ForegroundInfo {
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setContentTitle(title)
-            .setContentText("$progress%")
+            .setContentText(if (indeterminate) "Starting…" else "$progress%")
             .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setProgress(100, progress, progress == 0)
+            .setProgress(100, progress, indeterminate)
             .setOngoing(true)
             .setSilent(true)
             .build()
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ForegroundInfo(
-                NOTIFICATION_ID,
+                notificationId,
                 notification,
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
             )
         } else {
-            ForegroundInfo(NOTIFICATION_ID, notification)
+            ForegroundInfo(notificationId, notification)
         }
     }
 
-    private fun showCompletionNotification(title: String) {
+    /** Atualiza só a notificação — chamar `setForeground` a cada 500 ms é caro. */
+    private fun notifyProgress(title: String, progress: Int, notificationId: Int) {
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setContentTitle(title)
+            .setContentText("$progress%")
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setProgress(100, progress, false)
+            .setOngoing(true)
+            .setSilent(true)
+            .setOnlyAlertOnce(true)
+            .build()
+        runCatching {
+            NotificationManagerCompat.from(context).notify(notificationId, notification)
+        }
+    }
+
+    private fun showCompletionNotification(title: String, notificationId: Int) {
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setContentTitle("Download complete")
             .setContentText(title)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
             .setAutoCancel(true)
             .build()
-        val manager = context.getSystemService(NotificationManager::class.java)
-        manager.notify(NOTIFICATION_ID + 1, notification)
+        runCatching {
+            NotificationManagerCompat.from(context).notify(notificationId, notification)
+        }
     }
 }

@@ -4,8 +4,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Transform
-import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.ui.graphics.vector.ImageVector
 
 sealed interface MediaFlowScreen {
@@ -19,16 +17,6 @@ sealed interface MediaFlowScreen {
     @kotlinx.serialization.Serializable
     data object Queue : MediaFlowScreen {
         override val route = "queue"
-    }
-
-    @kotlinx.serialization.Serializable
-    data object Library : MediaFlowScreen {
-        override val route = "library"
-    }
-
-    @kotlinx.serialization.Serializable
-    data object Converter : MediaFlowScreen {
-        override val route = "converter"
     }
 
     @kotlinx.serialization.Serializable
@@ -48,12 +36,6 @@ sealed interface MediaFlowScreen {
         override val route = "media_detail/$mediaId"
     }
 
-    @kotlinx.serialization.Serializable
-    data class ConverterDetail(
-        val filePath: String
-    ) : MediaFlowScreen {
-        override val route = "converter_detail/$filePath"
-    }
 }
 
 /** Destinos que aparecem como abas na bottom bar. O Histórico abre por cima (Home → History). */
@@ -64,7 +46,5 @@ enum class TopLevelDestination(
 ) {
     Home(MediaFlowScreen.Home.route, "Home", Icons.Rounded.Home),
     Queue(MediaFlowScreen.Queue.route, "Queue", Icons.Rounded.FileDownload),
-    Library(MediaFlowScreen.Library.route, "Library", Icons.Rounded.VideoLibrary),
-    Converter(MediaFlowScreen.Converter.route, "Convert", Icons.Rounded.Transform),
     Settings(MediaFlowScreen.Settings.route, "Settings", Icons.Rounded.Settings)
 }

@@ -26,5 +26,7 @@ data class DownloadEntity(
     val completedAt: Long?,
     val mediaInfoJson: String?,
     val downloadUrl: String?,
-    val audioUrl: String? = null
+    val audioUrl: String? = null,
+    /** true quando existe um WorkRequest para este job (ocupando uma vaga da fila). */
+    val enqueued: Boolean = false
 )

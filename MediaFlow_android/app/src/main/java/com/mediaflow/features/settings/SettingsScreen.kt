@@ -5,15 +5,17 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -32,7 +34,6 @@ import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.SettingsBrightness
 import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -54,12 +55,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mediaflow.R
-import com.mediaflow.core.designsystem.AppCard
-import com.mediaflow.core.designsystem.IconBadge
-import com.mediaflow.core.designsystem.MediaFlowTheme
+import com.mediaflow.core.designsystem.HairlineDivider
 import com.mediaflow.core.designsystem.ScreenBackground
 import com.mediaflow.core.designsystem.ScreenHeader
 import com.mediaflow.core.designsystem.SectionLabel
+import com.mediaflow.core.designsystem.UnderlineTab
 import org.koin.androidx.compose.koinViewModel
 
 @Composable
@@ -89,10 +89,7 @@ fun SettingsScreen(
                 subtitle = "Customize how MediaFlow looks and behaves."
             )
 
-            Column(
-                modifier = Modifier.padding(horizontal = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(24.dp)
-            ) {
+            Column(verticalArrangement = Arrangement.spacedBy(32.dp)) {
                 SettingsSection("Storage") {
                     SettingRow(
                         icon = Icons.Rounded.Folder,
@@ -115,8 +112,7 @@ fun SettingsScreen(
                     SettingRow(
                         icon = Icons.Rounded.Speed,
                         title = "Concurrent downloads",
-                        subtitle = "Maximum simultaneous downloads",
-                        tint = cs.secondary
+                        subtitle = "Maximum simultaneous downloads"
                     ) {
                         Stepper(
                             value = state.maxConcurrentDownloads,
@@ -129,8 +125,7 @@ fun SettingsScreen(
                     SettingRow(
                         icon = Icons.Rounded.Notifications,
                         title = "Notifications",
-                        subtitle = "Progress and completion alerts",
-                        tint = cs.tertiary
+                        subtitle = "Progress and completion alerts"
                     ) {
                         Switch(
                             checked = state.notificationsEnabled,
@@ -164,7 +159,6 @@ fun SettingsScreen(
                         painter = painterResource(R.drawable.ic_instagram),
                         title = "Instagram",
                         subtitle = "@pedro.stack",
-                        tint = cs.tertiary,
                         onClick = { openUrl(context, "https://www.instagram.com/pedro.stack?utm_source=ig_web_button_share_sheet&lqvp=ZDNlZDc0MzIxNw==") }
                     )
                     SettingsDivider()
@@ -172,7 +166,6 @@ fun SettingsScreen(
                         painter = painterResource(R.drawable.ic_github),
                         title = "GitHub",
                         subtitle = "pedro-dev-stack",
-                        tint = cs.secondary,
                         onClick = { openUrl(context, "https://github.com/pedro-dev-stack") }
                     )
                 }
@@ -183,20 +176,21 @@ fun SettingsScreen(
 
 /* ─────────────────────────  Blocos reutilizáveis  ───────────────────────── */
 
+/** Seção: rótulo + linhas separadas por hairlines (sem card). */
 @Composable
 private fun SettingsSection(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SectionLabel(title)
-        AppCard(content = content)
+    Column {
+        SectionLabel(title, Modifier.padding(horizontal = 20.dp))
+        Spacer(Modifier.height(8.dp))
+        SettingsDivider()
+        Column(content = content)
+        SettingsDivider()
     }
 }
 
 @Composable
 private fun SettingsDivider() {
-    HorizontalDivider(
-        modifier = Modifier.padding(start = 74.dp),
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
-    )
+    HairlineDivider(Modifier.padding(horizontal = 20.dp))
 }
 
 @Composable
@@ -205,7 +199,6 @@ private fun SettingRow(
     title: String,
     subtitle: String?,
     modifier: Modifier = Modifier,
-    tint: Color = MaterialTheme.colorScheme.primary,
     onClick: (() -> Unit)? = null,
     trailing: @Composable () -> Unit = {}
 ) {
@@ -213,11 +206,16 @@ private fun SettingRow(
         modifier = modifier
             .fillMaxWidth()
             .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
-            .padding(16.dp),
+            .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        IconBadge(icon, tint = tint)
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(22.dp)
+        )
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
             if (subtitle != null) {
@@ -239,26 +237,22 @@ private fun SocialLinkRow(
     painter: Painter,
     title: String,
     subtitle: String?,
-    tint: Color = MaterialTheme.colorScheme.primary,
     onClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(16.dp),
+            .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .clip(CircleShape)
-                .background(tint.copy(alpha = 0.14f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(painter, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
-        }
+        Icon(
+            painter,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(22.dp)
+        )
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
             if (subtitle != null) {
@@ -280,7 +274,7 @@ private fun SocialLinkRow(
     }
 }
 
-/* ─────────────────────────  Seletor de tema  ───────────────────────── */
+/* ─────────────────────────  Seletor de tema (abas com sublinhado)  ───────────────────────── */
 
 private data class ThemeOption(val key: String, val label: String, val icon: ImageVector)
 
@@ -291,43 +285,17 @@ private fun ThemeSelector(selected: String, onSelect: (String) -> Unit) {
         ThemeOption("dark", "Dark", Icons.Rounded.DarkMode),
         ThemeOption("system", "System", Icons.Rounded.SettingsBrightness)
     )
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(8.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
+    Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp)) {
         options.forEach { option ->
-            ThemeOptionItem(
-                option = option,
+            UnderlineTab(
+                label = option.label,
                 selected = option.key == selected,
                 onClick = { onSelect(option.key) },
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                icon = option.icon,
+                role = Role.RadioButton
             )
         }
-    }
-}
-
-@Composable
-private fun ThemeOptionItem(
-    option: ThemeOption,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val cs = MaterialTheme.colorScheme
-    val extra = MediaFlowTheme.extra
-    val contentColor = if (selected) extra.onGradient else cs.onSurfaceVariant
-
-    Column(
-        modifier = modifier
-            .clip(MaterialTheme.shapes.medium)
-            .background(if (selected) extra.brush() else androidx.compose.ui.graphics.SolidColor(cs.surfaceContainerHigh))
-            .clickable(role = Role.RadioButton, onClick = onClick)
-            .padding(vertical = 14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Icon(option.icon, null, tint = contentColor, modifier = Modifier.size(22.dp))
-        Text(option.label, style = MaterialTheme.typography.labelLarge, color = contentColor)
     }
 }
 
@@ -335,18 +303,11 @@ private fun ThemeOptionItem(
 
 @Composable
 private fun Stepper(value: Int, min: Int, max: Int, onChange: (Int) -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(cs.surfaceContainerHigh)
-            .padding(4.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
         StepperButton(Icons.Rounded.Remove, "Decrease", enabled = value > min) { onChange(value - 1) }
         Text(
             text = "$value",
-            modifier = Modifier.widthIn(min = 28.dp),
+            modifier = Modifier.widthIn(min = 36.dp),
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center
         )
@@ -359,9 +320,9 @@ private fun StepperButton(icon: ImageVector, description: String, enabled: Boole
     val cs = MaterialTheme.colorScheme
     Box(
         modifier = Modifier
-            .size(34.dp)
+            .size(36.dp)
             .clip(CircleShape)
-            .background(if (enabled) cs.primary.copy(alpha = 0.18f) else Color.Transparent)
+            .border(1.dp, if (enabled) cs.primary else cs.outlineVariant, CircleShape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {

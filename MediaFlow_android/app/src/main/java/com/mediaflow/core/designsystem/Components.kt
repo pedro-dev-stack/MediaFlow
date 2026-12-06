@@ -1,11 +1,12 @@
 package com.mediaflow.core.designsystem
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -26,19 +27,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -46,59 +46,38 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+/*
+ * Linguagem visual: flat e editorial.
+ * Sem badges, sem gradientes, sem cards, sem grid.
+ * Hierarquia vem de tipografia, espaço e linhas finas (hairlines).
+ * Os nomes antigos (AppCard, IconBadge, StatusPill, GradientButton...) foram mantidos
+ * para não quebrar telas que ainda os usam (ex.: HomeScreen), mas agora renderizam flat.
+ */
+
 /* ─────────────────────────  FUNDO  ───────────────────────── */
 
-/**
- * Fundo padrão de todas as telas: cor base + glows radiais de marca.
- * [applyInsets] = true aplica padding de status bar e navigation bar.
- */
+/** Fundo padrão de todas as telas: cor sólida. [applyInsets] aplica status bar e navigation bar. */
 @Composable
 fun ScreenBackground(
     modifier: Modifier = Modifier,
     applyInsets: Boolean = true,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val extra = MediaFlowTheme.extra
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
-            .drawBehind {
-                drawRect(
-                    Brush.radialGradient(
-                        colors = listOf(
-                            extra.gradientStart.copy(alpha = extra.glowAlpha),
-                            Color.Transparent
-                        ),
-                        center = Offset(size.width * 0.1f, 0f),
-                        radius = size.width * 1.0f
-                    )
-                )
-                drawRect(
-                    Brush.radialGradient(
-                        colors = listOf(
-                            extra.gradientEnd.copy(alpha = extra.glowAlpha * 0.6f),
-                            Color.Transparent
-                        ),
-                        center = Offset(size.width, size.height * 0.95f),
-                        radius = size.width * 0.9f
-                    )
-                )
-            }
     ) {
         Box(
             modifier = Modifier
@@ -112,22 +91,43 @@ fun ScreenBackground(
     }
 }
 
+/* ─────────────────────────  LINHAS  ───────────────────────── */
+
+/** Linha fina usada para separar itens no lugar de cards. */
+@Composable
+fun HairlineDivider(modifier: Modifier = Modifier, startIndent: Dp = 0.dp) {
+    HorizontalDivider(
+        modifier = modifier.padding(start = startIndent),
+        thickness = 1.dp,
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+    )
+}
+
 /* ─────────────────────────  HEADER  ───────────────────────── */
 
+/**
+ * Botão circular de ícone. Por padrão é transparente com contorno fino.
+ * Passe [container] para usá-lo sobre imagens.
+ */
 @Composable
 fun CircleIconButton(
     icon: ImageVector,
     contentDescription: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    container: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    container: Color = Color.Transparent,
     tint: Color = MaterialTheme.colorScheme.onSurface
 ) {
+    val outline = MaterialTheme.colorScheme.outlineVariant
     Box(
         modifier = modifier
             .size(44.dp)
             .clip(CircleShape)
             .background(container)
+            .then(
+                if (container == Color.Transparent) Modifier.border(1.dp, outline, CircleShape)
+                else Modifier
+            )
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -146,17 +146,17 @@ fun ScreenHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+            .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (onBack != null) {
             CircleIconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
         }
-        Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.headlineMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -164,7 +164,9 @@ fun ScreenHeader(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -172,52 +174,59 @@ fun ScreenHeader(
     }
 }
 
-/* ─────────────────────────  CARDS  ───────────────────────── */
+/* ─────────────────────────  CONTAINER SEM CARD  ───────────────────────── */
 
+/**
+ * Antigo card. Agora é só uma coluna sem fundo e sem borda.
+ * Quando [selected] (ou [borderColor] informado) aparece uma linha de destaque de 2dp à esquerda.
+ */
 @Composable
 fun AppCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     selected: Boolean = false,
     shape: Shape = MaterialTheme.shapes.large,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    containerColor: Color = Color.Transparent,
     borderColor: Color? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
-    val color = if (selected) cs.primaryContainer.copy(alpha = 0.40f).compositeOver(containerColor)
-    else containerColor
-    val border = BorderStroke(
-        width = if (selected) 1.5.dp else 1.dp,
-        color = borderColor ?: if (selected) cs.primary else cs.outlineVariant.copy(alpha = 0.6f)
-    )
-    Surface(modifier = modifier, shape = shape, color = color, border = border) {
-        Column(
-            modifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier,
-            content = content
-        )
+    val accent = when {
+        selected -> borderColor ?: cs.primary
+        borderColor != null -> borderColor
+        else -> Color.Transparent
     }
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .drawBehind {
+                if (accent != Color.Transparent) {
+                    drawRect(accent, size = Size(2.dp.toPx(), size.height))
+                }
+            },
+        content = content
+    )
 }
 
+/** Antigo badge de ícone. Agora é apenas o ícone, sem fundo. */
 @Composable
 fun IconBadge(
     icon: ImageVector,
     modifier: Modifier = Modifier,
     size: Dp = 44.dp,
     tint: Color = MaterialTheme.colorScheme.primary,
-    container: Color = tint.copy(alpha = 0.14f),
-    shape: Shape = RoundedCornerShape(size * 0.32f)
+    container: Color = Color.Transparent,
+    shape: Shape = CircleShape
 ) {
-    Box(
-        modifier = modifier.size(size).clip(shape).background(container),
-        contentAlignment = Alignment.Center
-    ) {
+    Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size * 0.5f))
     }
 }
 
 /* ─────────────────────────  BOTÕES  ───────────────────────── */
 
+/** Botão primário em cor sólida (o nome antigo foi mantido por compatibilidade). */
 @Composable
 fun GradientButton(
     text: String,
@@ -231,15 +240,13 @@ fun GradientButton(
     val cs = MaterialTheme.colorScheme
     val extra = MediaFlowTheme.extra
     val contentColor = if (enabled) extra.onGradient else cs.onSurface.copy(alpha = 0.38f)
+    val container = if (enabled) cs.primary else cs.onSurface.copy(alpha = 0.10f)
 
     Row(
         modifier = modifier
             .height(height)
-            .clip(MaterialTheme.shapes.large)
-            .then(
-                if (enabled) Modifier.background(extra.brush())
-                else Modifier.background(cs.onSurface.copy(alpha = 0.10f))
-            )
+            .clip(MaterialTheme.shapes.medium)
+            .background(container)
             .clickable(enabled = enabled && !loading, role = Role.Button, onClick = onClick)
             .padding(horizontal = 20.dp),
         horizontalArrangement = Arrangement.Center,
@@ -266,7 +273,54 @@ fun GradientButton(
     }
 }
 
-/* ─────────────────────────  TEXTOS / TAGS  ───────────────────────── */
+/**
+ * Aba com sublinhado. Usada para alternar Vídeo/Áudio e o tema.
+ * Deve ser usada dentro de um Row com `Modifier.weight(1f)`.
+ */
+@Composable
+fun UnderlineTab(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
+    enabled: Boolean = true,
+    role: Role = Role.Tab
+) {
+    val cs = MaterialTheme.colorScheme
+    val color by animateColorAsState(
+        targetValue = when {
+            !enabled -> cs.onSurface.copy(alpha = 0.38f)
+            selected -> cs.primary
+            else -> cs.onSurfaceVariant
+        },
+        animationSpec = tween(180),
+        label = "tabColor"
+    )
+    Column(
+        modifier = modifier.clickable(enabled = enabled, role = role, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Row(
+            modifier = Modifier.padding(vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (icon != null) {
+                Icon(icon, null, tint = color, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(label, style = MaterialTheme.typography.labelLarge, color = color, maxLines = 1)
+        }
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(2.dp)
+                .background(if (selected && enabled) cs.primary else Color.Transparent)
+        )
+    }
+}
+
+/* ─────────────────────────  TEXTOS  ───────────────────────── */
 
 @Composable
 fun SectionLabel(text: String, modifier: Modifier = Modifier) {
@@ -275,10 +329,11 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier) {
         modifier = modifier,
         style = MaterialTheme.typography.labelMedium,
         color = MaterialTheme.colorScheme.primary,
-        letterSpacing = 1.2.sp
+        letterSpacing = 1.4.sp
     )
 }
 
+/** Antiga pílula de status. Agora é só texto colorido (com ponto opcional), sem fundo. */
 @Composable
 fun StatusPill(
     text: String,
@@ -287,10 +342,7 @@ fun StatusPill(
     showDot: Boolean = true
 ) {
     Row(
-        modifier = modifier
-            .clip(CircleShape)
-            .background(color.copy(alpha = 0.14f))
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+        modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
@@ -314,22 +366,12 @@ fun EmptyState(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Box(
-                Modifier
-                    .size(104.dp)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.radialGradient(
-                            listOf(
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
-                                Color.Transparent
-                            )
-                        )
-                    )
-            )
-            IconBadge(icon, size = 64.dp, shape = CircleShape)
-        }
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.outline,
+            modifier = Modifier.size(48.dp)
+        )
         Spacer(Modifier.height(20.dp))
         Text(title, style = MaterialTheme.typography.titleLarge, textAlign = TextAlign.Center)
         Spacer(Modifier.height(6.dp))
@@ -340,12 +382,13 @@ fun EmptyState(
             textAlign = TextAlign.Center
         )
         if (action != null) {
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(24.dp))
             action()
         }
     }
 }
 
+/** Bloco de abertura editorial: ícone, título grande e texto. Sem caixa, sem fundo. */
 @Composable
 fun HeroPanel(
     icon: ImageVector,
@@ -354,55 +397,44 @@ fun HeroPanel(
     modifier: Modifier = Modifier,
     badge: String? = null
 ) {
-    val extra = MediaFlowTheme.extra
-    val shape = MaterialTheme.shapes.extraLarge
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        extra.gradientStart.copy(alpha = 0.28f),
-                        extra.gradientEnd.copy(alpha = 0.14f)
-                    )
-                )
-            )
-            .border(1.dp, extra.gradientStart.copy(alpha = 0.35f), shape)
-            .padding(24.dp)
+    val cs = MaterialTheme.colorScheme
+    Column(
+        modifier = modifier.fillMaxWidth().padding(vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(
-                Modifier.size(56.dp).clip(RoundedCornerShape(18.dp)).background(extra.brush()),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(icon, null, tint = extra.onGradient, modifier = Modifier.size(28.dp))
-            }
-            if (badge != null) StatusPill(badge, MaterialTheme.colorScheme.primary)
-            Text(title, style = MaterialTheme.typography.headlineSmall)
+        Icon(icon, null, tint = cs.primary, modifier = Modifier.size(40.dp))
+        if (badge != null) {
             Text(
-                message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                text = badge.uppercase(),
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.primary,
+                letterSpacing = 1.4.sp
             )
         }
+        Text(title, style = MaterialTheme.typography.headlineSmall)
+        Text(
+            message,
+            style = MaterialTheme.typography.bodyLarge,
+            color = cs.onSurfaceVariant
+        )
     }
 }
 
+/** Linha de recurso: ícone, título e descrição. O espaçamento horizontal fica por conta do pai. */
 @Composable
 fun FeatureRow(
     icon: ImageVector,
     title: String,
     description: String,
     modifier: Modifier = Modifier,
-    tint: Color = MaterialTheme.colorScheme.primary
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant
 ) {
     Row(
-        modifier = modifier.fillMaxWidth().padding(16.dp),
+        modifier = modifier.fillMaxWidth().padding(vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
+        horizontalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        IconBadge(icon, tint = tint)
+        Icon(icon, null, tint = tint, modifier = Modifier.size(24.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
             Text(
@@ -416,6 +448,7 @@ fun FeatureRow(
 
 /* ─────────────────────────  INPUTS  ───────────────────────── */
 
+/** Busca com apenas o sublinhado (sem caixa). */
 @Composable
 fun SearchField(
     value: String,
@@ -424,7 +457,7 @@ fun SearchField(
     modifier: Modifier = Modifier
 ) {
     val cs = MaterialTheme.colorScheme
-    OutlinedTextField(
+    TextField(
         value = value,
         onValueChange = onValueChange,
         modifier = modifier.fillMaxWidth(),
@@ -438,34 +471,30 @@ fun SearchField(
                 }
             }
         },
-        shape = MaterialTheme.shapes.large,
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = cs.primary,
-            unfocusedBorderColor = cs.outlineVariant,
-            focusedContainerColor = cs.surfaceContainerLow,
-            unfocusedContainerColor = cs.surfaceContainerLow
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = Color.Transparent,
+            unfocusedContainerColor = Color.Transparent,
+            disabledContainerColor = Color.Transparent,
+            focusedIndicatorColor = cs.primary,
+            unfocusedIndicatorColor = cs.outlineVariant,
+            cursorColor = cs.primary
         )
     )
 }
 
-/* ─────────────────────────  SHIMMER  ───────────────────────── */
+/* ─────────────────────────  SKELETON  ───────────────────────── */
 
+/** Placeholder de carregamento: cor sólida pulsando (sem gradiente). */
 fun Modifier.shimmer(): Modifier = composed {
     val transition = rememberInfiniteTransition(label = "shimmer")
-    val progress by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1300, easing = LinearEasing)),
-        label = "shimmerProgress"
+    val alpha by transition.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 0.9f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(900, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "shimmerAlpha"
     )
-    val cs = MaterialTheme.colorScheme
-    val base = cs.surfaceContainerHigh
-    val highlight = cs.onSurface.copy(alpha = 0.10f).compositeOver(base)
-    background(
-        Brush.linearGradient(
-            colors = listOf(base, highlight, base),
-            start = Offset(progress * 1600f - 600f, 0f),
-            end = Offset(progress * 1600f, 0f)
-        )
-    )
+    background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = alpha))
 }

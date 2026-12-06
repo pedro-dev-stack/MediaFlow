@@ -1,6 +1,6 @@
 [package]
 name = "mediaflow"
-version = "0.1.0"
+version = "0.2.0"
 description = "MediaFlow Desktop - Gerenciamento e download de mídias"
 edition = "2021"
 rust-version = "1.77"
@@ -22,29 +22,26 @@ tauri = { version = "2", features = [
 ] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-sqlx = { version = "0.7", features = ["runtime-tokio-native-tls", "sqlite", "macros"] }
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "process"] }
+tokio = { version = "1", features = [
+    "macros",
+    "rt-multi-thread",
+    "process",
+    "fs",
+    "io-util",
+    "sync",
+    "time",
+] }
 anyhow = "1.0"
-thiserror = "1.0"
-uuid = { version = "1", features = ["v4"] }
 chrono = { version = "0.4", features = ["serde"] }
-rayon = "1.10"
-walkdir = "2.5"
-tempfile = "3.15"
-tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["fmt", "env-filter"] }
-regex = "1.11"
-lazy_static = "1.5"
 dirs = "6.0"
-notify = "6.1"
 reqwest = { version = "0.12", features = ["stream"] }
 tauri-plugin-dialog = "2"
 tauri-plugin-notification = "2"
 base64 = "0.23.1"
 
 [features]
-default = [ "custom-protocol" ]
-custom-protocol = [ "tauri/custom-protocol" ]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
 
 [package.metadata.windows_resources]
 CompanyName = "MediaFlow"

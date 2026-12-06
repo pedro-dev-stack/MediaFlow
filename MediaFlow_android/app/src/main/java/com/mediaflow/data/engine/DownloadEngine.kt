@@ -7,6 +7,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.Request
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileOutputStream
 
 data class DownloadProgress(
     val progress: Int,
@@ -22,8 +23,10 @@ class DownloadEngine(
     private val client = downloader.downloadClient()
 
     /**
-     * Faz o download do arquivo e reporta progresso via [onProgress].
-     * Retorna o caminho final do arquivo salvo.
+     * Baixa o arquivo e reporta progresso via [onProgress].
+     *
+     * Se já existir `<output>.part` de uma tentativa anterior, continua de onde parou
+     * (`Range: bytes=N-`). Retorna o caminho final do arquivo salvo.
      */
     suspend fun download(
         url: String,
@@ -32,8 +35,9 @@ class DownloadEngine(
         onProgress: suspend (DownloadProgress) -> Unit
     ): String = withContext(Dispatchers.IO) {
         val outputFile = File(outputPath).also { it.parentFile?.mkdirs() }
-        val tempFile = File("${outputPath}.tmp")
-        if (tempFile.exists()) tempFile.delete()
+        val partFile = File("$outputPath.part")
+
+        var existingBytes = if (partFile.exists()) partFile.length() else 0L
 
         val requestBuilder = Request.Builder()
             .url(url)
@@ -51,53 +55,76 @@ class DownloadEngine(
             requestBuilder.header("Referer", refererUrl)
             requestBuilder.header("Origin", originOf(refererUrl) ?: refererUrl)
         }
-        if (url.contains("googlevideo.com")) {
-            requestBuilder.header("Range", "bytes=0-")
+        if (existingBytes > 0) {
+            requestBuilder.header("Range", "bytes=$existingBytes-")
         }
 
         val response = client.newCall(requestBuilder.build()).execute()
-        response.use {
-            if (!it.isSuccessful && it.code != 206) {
-                throw Exception("HTTP ${it.code}: ${it.message}")
+        response.use { res ->
+            // 206 = o servidor aceitou continuar; qualquer outra coisa recomeça do zero
+            val resuming = existingBytes > 0 && res.code == 206
+            if (!resuming) existingBytes = 0L
+
+            if (res.code == 416) {
+                partFile.delete()
+                throw Exception("The partial download expired. Try again from the start.")
+            }
+            if (!res.isSuccessful && res.code != 206) {
+                throw Exception("HTTP ${res.code}: ${res.message}")
             }
 
-            val contentType = it.header("Content-Type")?.lowercase().orEmpty()
+            val contentType = res.header("Content-Type")?.lowercase().orEmpty()
             if (isNonMediaContentType(contentType)) {
+                partFile.delete()
                 throw Exception("URL did not return a media file (content-type: $contentType)")
             }
 
-            val body = it.body ?: throw Exception("Empty response body")
-            val totalBytes = body.contentLength()
+            val body = res.body ?: throw Exception("Empty response body")
+            val contentLength = body.contentLength()
+            val totalBytes = if (contentLength > 0) contentLength + existingBytes else -1L
 
-            var downloadedBytes = 0L
+            if (totalBytes > 0) {
+                val parent = outputFile.parentFile
+                parent?.mkdirs()
+                val free = parent?.usableSpace ?: Long.MAX_VALUE
+                val needed = totalBytes - existingBytes
+                if (free in 1 until needed) {
+                    throw Exception(
+                        "Not enough free space: ${formatSpeed(needed)} needed, " +
+                            "${formatSpeed(free)} available."
+                    )
+                }
+            }
+
+            var downloadedBytes = existingBytes
             var lastReportTime = System.currentTimeMillis()
-            var lastReportedBytes = 0L
+            var lastReportedBytes = downloadedBytes
             val sniff = ByteArrayOutputStream()
-            var headerChecked = false
+            var headerChecked = existingBytes > 0
 
             body.byteStream().use { input ->
-                tempFile.outputStream().use { output ->
+                FileOutputStream(partFile, resuming).use { output ->
                     val buffer = ByteArray(64 * 1024)
-                    var bytesRead: Int
-                    while (input.read(buffer).also { n -> bytesRead = n } != -1) {
-                        if (!isActive) {
-                            tempFile.delete()
-                            throw CancellationException("Download cancelled")
-                        }
+                    while (true) {
+                        if (!isActive) throw CancellationException("Download cancelled")
+
+                        val bytesRead = input.read(buffer)
+                        if (bytesRead == -1) break
+
                         output.write(buffer, 0, bytesRead)
                         downloadedBytes += bytesRead
 
+                        // Só valida o começo quando o arquivo é novo (num resume já foi validado)
                         if (!headerChecked) {
                             val remaining = 64 - sniff.size()
                             if (remaining > 0) {
                                 sniff.write(buffer, 0, minOf(remaining, bytesRead))
                             }
                             if (sniff.size() >= 16) {
-                                val prefix = sniff.toByteArray()
-                                if (looksLikeHtmlOrJson(prefix)) {
-                                    tempFile.delete()
+                                if (looksLikeHtmlOrJson(sniff.toByteArray())) {
                                     throw Exception(
-                                        "Server returned a webpage instead of media. The stream URL is invalid or expired."
+                                        "Server returned a webpage instead of media. " +
+                                            "The stream URL is invalid or expired."
                                     )
                                 }
                                 headerChecked = true
@@ -131,26 +158,27 @@ class DownloadEngine(
             }
 
             if (downloadedBytes < MIN_MEDIA_BYTES) {
-                tempFile.delete()
+                partFile.delete()
                 throw Exception("Downloaded file is too small ($downloadedBytes bytes) to be valid media.")
             }
+            // Só compara com o esperado quando o servidor informou o tamanho
             if (totalBytes > MIN_MEDIA_BYTES && downloadedBytes < (totalBytes * 9) / 10) {
-                tempFile.delete()
-                throw Exception("Download incomplete ($downloadedBytes of $totalBytes bytes).")
+                throw Exception("Download incomplete ($downloadedBytes of $totalBytes bytes). Retry to resume.")
             }
-            if (!MediaFileProbe.isLikelyMedia(tempFile)) {
-                tempFile.delete()
+            if (!MediaFileProbe.isLikelyMedia(partFile)) {
+                partFile.delete()
                 throw Exception("Downloaded file is not a playable audio/video container.")
             }
 
             if (outputFile.exists()) outputFile.delete()
-            if (!tempFile.renameTo(outputFile)) {
-                tempFile.copyTo(outputFile, overwrite = true)
-                tempFile.delete()
+            if (!partFile.renameTo(outputFile)) {
+                partFile.copyTo(outputFile, overwrite = true)
+                partFile.delete()
             }
             if (!outputFile.exists() || outputFile.length() < MIN_MEDIA_BYTES) {
                 throw Exception("Failed to save downloaded file.")
             }
+
             outputFile.absolutePath
         }
     }
@@ -173,8 +201,7 @@ class DownloadEngine(
         return contentType.startsWith("text/") ||
             contentType.contains("application/json") ||
             contentType.contains("application/xml") ||
-            contentType.contains("application/javascript") ||
-            contentType.contains("text/html")
+            contentType.contains("application/javascript")
     }
 
     private fun looksLikeHtmlOrJson(prefix: ByteArray): Boolean {
@@ -184,9 +211,11 @@ class DownloadEngine(
 
     private fun formatSpeed(bytesPerSecond: Long): String {
         return when {
-            bytesPerSecond < 1024 -> "$bytesPerSecond B/s"
-            bytesPerSecond < 1024 * 1024 -> String.format("%.1f KB/s", bytesPerSecond / 1024.0)
-            else -> String.format("%.1f MB/s", bytesPerSecond / (1024.0 * 1024.0))
+            bytesPerSecond < 1024 -> "$bytesPerSecond B"
+            bytesPerSecond < 1024 * 1024 -> String.format("%.1f KB", bytesPerSecond / 1024.0)
+            bytesPerSecond < 1024L * 1024 * 1024 ->
+                String.format("%.1f MB", bytesPerSecond / (1024.0 * 1024.0))
+            else -> String.format("%.1f GB", bytesPerSecond / (1024.0 * 1024.0 * 1024.0))
         }
     }
 

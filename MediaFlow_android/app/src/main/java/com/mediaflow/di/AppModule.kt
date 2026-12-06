@@ -2,7 +2,7 @@ package com.mediaflow.di
 
 import androidx.room.Room
 import com.mediaflow.data.engine.DownloadEngine
-import com.mediaflow.data.engine.MediaExtractorEngine
+import com.mediaflow.data.engine.DownloadScheduler
 import com.mediaflow.data.engine.NewPipeExtractorEngine
 import com.mediaflow.data.engine.OkHttpDownloader
 import com.mediaflow.data.local.AppDatabase
@@ -38,7 +38,7 @@ val appModule = module {
     // Database
     single {
         Room.databaseBuilder(androidContext(), AppDatabase::class.java, "mediaflow.db")
-            .fallbackToDestructiveMigration()
+            .addMigrations(AppDatabase.MIGRATION_2_3)
             .build()
     }
     single { get<AppDatabase>().downloadDao() }
@@ -51,9 +51,9 @@ val appModule = module {
 
     // Engines
     single { OkHttpDownloader() }
-    single { MediaExtractorEngine(get()) }
     single { NewPipeExtractorEngine(get()) }
     single { DownloadEngine(get()) }
+    single { DownloadScheduler(androidContext(), get(), get()) }
 
     // Repositories
     single<MediaRepository> { MediaRepositoryImpl(get()) }
@@ -64,10 +64,10 @@ val appModule = module {
     // Use Cases
     factory { ExtractMediaUseCase(get()) }
     factory { ObserveDownloadsUseCase(get()) }
-    factory { StartDownloadUseCase(get(), androidContext()) }
-    factory { CancelDownloadUseCase(get()) }
-    factory { RetryDownloadUseCase(get()) }
-    factory { RemoveDownloadUseCase(get()) }
+    factory { StartDownloadUseCase(get(), get()) }
+    factory { CancelDownloadUseCase(get(), get()) }
+    factory { RetryDownloadUseCase(get(), get()) }
+    factory { RemoveDownloadUseCase(get(), androidContext()) }
     factory { ClearFinishedDownloadsUseCase(get()) }
     factory { ObserveHistoryUseCase(get()) }
     factory { ClearHistoryUseCase(get()) }

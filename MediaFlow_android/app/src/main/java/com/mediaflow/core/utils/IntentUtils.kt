@@ -1,5 +1,6 @@
 package com.mediaflow.core.utils
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 
@@ -32,6 +33,37 @@ private fun validateUrl(input: String?): String? {
         }
     }
     return null
+}
+
+/**
+ * Abre o arquivo baixado no player/galeria do sistema.
+ * O `outputPath` do histórico é uma URI do MediaStore (`content://media/...`).
+ */
+fun openMediaFile(context: Context, uriString: String) {
+    val uri = runCatching { Uri.parse(uriString) }.getOrNull() ?: return
+    val mime = runCatching { context.contentResolver.getType(uri) }
+        .getOrNull()
+        ?: mimeTypeFor(uriString)
+
+    val intent = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(uri, mime)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    // Sem app que abra o formato: silêncio em vez de crash
+    runCatching { context.startActivity(intent) }
+}
+
+private fun mimeTypeFor(value: String): String = when {
+    value.endsWith(".mp4", true) || value.endsWith(".m4v", true) -> "video/mp4"
+    value.endsWith(".webm", true) -> "video/webm"
+    value.endsWith(".mkv", true) -> "video/x-matroska"
+    value.endsWith(".mp3", true) -> "audio/mpeg"
+    value.endsWith(".m4a", true) -> "audio/mp4"
+    value.endsWith(".opus", true) -> "audio/opus"
+    value.endsWith(".ogg", true) || value.endsWith(".oga", true) -> "audio/ogg"
+    value.endsWith(".flac", true) -> "audio/flac"
+    value.endsWith(".wav", true) -> "audio/wav"
+    else -> "*/*"
 }
 
 fun formatFileSize(bytes: Long): String {

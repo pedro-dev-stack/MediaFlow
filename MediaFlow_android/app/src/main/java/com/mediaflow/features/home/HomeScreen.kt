@@ -28,8 +28,6 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Transform
-import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Badge
 import androidx.compose.material3.FilledTonalButton
@@ -74,8 +72,6 @@ import org.koin.androidx.compose.koinViewModel
 @Composable
 fun HomeScreen(
     onNavigateToQueue: () -> Unit,
-    onNavigateToLibrary: () -> Unit,
-    onNavigateToConverter: () -> Unit,
     onNavigateToHistory: () -> Unit,
     onNavigateToSettings: () -> Unit,
     onDetailVisibleChange: (Boolean) -> Unit = {},
@@ -130,8 +126,6 @@ fun HomeScreen(
                 onUrlChange = viewModel::onUrlChange,
                 onAnalyze = { viewModel.extract(state.url) },
                 onNavigateToQueue = onNavigateToQueue,
-                onNavigateToLibrary = onNavigateToLibrary,
-                onNavigateToConverter = onNavigateToConverter,
                 onNavigateToHistory = onNavigateToHistory,
                 onNavigateToSettings = onNavigateToSettings
             )
@@ -154,8 +148,6 @@ private fun HomeContent(
     onUrlChange: (String) -> Unit,
     onAnalyze: () -> Unit,
     onNavigateToQueue: () -> Unit,
-    onNavigateToLibrary: () -> Unit,
-    onNavigateToConverter: () -> Unit,
     onNavigateToHistory: () -> Unit,
     onNavigateToSettings: () -> Unit
 ) {
@@ -187,8 +179,6 @@ private fun HomeContent(
         QuickAccess(
             activeCount = activeCount,
             onQueue = onNavigateToQueue,
-            onLibrary = onNavigateToLibrary,
-            onConvert = onNavigateToConverter,
             onHistory = onNavigateToHistory
         )
 
@@ -331,8 +321,6 @@ private fun ErrorCard(message: String, onRetry: () -> Unit) {
 private fun QuickAccess(
     activeCount: Int,
     onQueue: () -> Unit,
-    onLibrary: () -> Unit,
-    onConvert: () -> Unit,
     onHistory: () -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
@@ -348,24 +336,6 @@ private fun QuickAccess(
                 tint = cs.primary,
                 badgeCount = activeCount,
                 onClick = onQueue,
-                modifier = Modifier.weight(1f)
-            )
-            QuickTile(
-                title = "Library",
-                subtitle = "Your files",
-                icon = Icons.Rounded.VideoLibrary,
-                tint = cs.secondary,
-                onClick = onLibrary,
-                modifier = Modifier.weight(1f)
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            QuickTile(
-                title = "Convert",
-                subtitle = "Change formats",
-                icon = Icons.Rounded.Transform,
-                tint = cs.tertiary,
-                onClick = onConvert,
                 modifier = Modifier.weight(1f)
             )
             QuickTile(

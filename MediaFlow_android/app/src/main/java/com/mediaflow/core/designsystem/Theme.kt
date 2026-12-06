@@ -17,6 +17,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
@@ -39,8 +40,8 @@ data class ExtraColors(
     val onGradient: Color,
     val glowAlpha: Float
 ) {
-    /** Cor de marca sólida (violeta), sem graduação. */
-    fun brush(): Brush = Brush.linearGradient(listOf(gradientStart, gradientEnd))
+    /** Cor de marca SÓLIDA. Mantida como Brush apenas por compatibilidade; não há gradiente. */
+    fun brush(): Brush = SolidColor(gradientStart)
 }
 
 private val DarkExtraColors = ExtraColors(
@@ -154,7 +155,7 @@ private val LightColorScheme = lightColorScheme(
     scrim = Color(0xFF000000)
 )
 
-/* ───────────────  Tipografia  ─────────────── */
+/* ───────────────  Tipografia (mais contraste de escala, títulos fortes)  ─────────────── */
 
 private fun ts(weight: FontWeight, size: Int, line: Int, spacing: Double) = TextStyle(
     fontFamily = FontFamily.Default,
@@ -168,28 +169,28 @@ val Typography = Typography(
     displayLarge = ts(FontWeight.Bold, 57, 64, -1.0),
     displayMedium = ts(FontWeight.Bold, 45, 52, -0.75),
     displaySmall = ts(FontWeight.Bold, 36, 44, -0.5),
-    headlineLarge = ts(FontWeight.Bold, 32, 40, -0.25),
-    headlineMedium = ts(FontWeight.Bold, 28, 36, -0.25),
-    headlineSmall = ts(FontWeight.SemiBold, 24, 32, 0.0),
-    titleLarge = ts(FontWeight.SemiBold, 22, 28, 0.0),
-    titleMedium = ts(FontWeight.SemiBold, 16, 24, 0.1),
+    headlineLarge = ts(FontWeight.Bold, 32, 38, -0.6),
+    headlineMedium = ts(FontWeight.Bold, 28, 34, -0.6),
+    headlineSmall = ts(FontWeight.SemiBold, 22, 28, -0.3),
+    titleLarge = ts(FontWeight.SemiBold, 20, 26, -0.1),
+    titleMedium = ts(FontWeight.SemiBold, 16, 22, 0.0),
     titleSmall = ts(FontWeight.SemiBold, 14, 20, 0.1),
-    bodyLarge = ts(FontWeight.Normal, 16, 24, 0.3),
-    bodyMedium = ts(FontWeight.Normal, 14, 21, 0.2),
-    bodySmall = ts(FontWeight.Normal, 12, 16, 0.3),
+    bodyLarge = ts(FontWeight.Normal, 16, 24, 0.1),
+    bodyMedium = ts(FontWeight.Normal, 14, 21, 0.1),
+    bodySmall = ts(FontWeight.Normal, 12, 17, 0.2),
     labelLarge = ts(FontWeight.SemiBold, 14, 20, 0.1),
-    labelMedium = ts(FontWeight.SemiBold, 12, 16, 0.4),
-    labelSmall = ts(FontWeight.SemiBold, 11, 16, 0.5)
+    labelMedium = ts(FontWeight.SemiBold, 12, 16, 0.5),
+    labelSmall = ts(FontWeight.SemiBold, 11, 14, 0.5)
 )
 
-/* ───────────────  Formas  ─────────────── */
+/* ───────────────  Formas (mais retas, linguagem flat)  ─────────────── */
 
 val Shapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp),
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(22.dp),
-    extraLarge = RoundedCornerShape(32.dp)
+    extraSmall = RoundedCornerShape(4.dp),
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(16.dp),
+    extraLarge = RoundedCornerShape(24.dp)
 )
 
 /* ───────────────  Tema  ─────────────── */

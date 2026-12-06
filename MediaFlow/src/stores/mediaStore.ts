@@ -2,7 +2,19 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { AppSettings, DownloadJob, MediaFormat, MediaInfo } from '@/types';
+import type {
+  AppSettings,
+  DownloadJob,
+  DownloadKind,
+  MediaFormat,
+  MediaInfo,
+  UpdateInfo,
+} from '@/types';
+
+export interface DownloadRange {
+  start: string;
+  end: string;
+}
 
 export interface HistoryEntry {
   id: string;
@@ -23,11 +35,29 @@ interface MediaState {
   downloadQueue: DownloadJob[];
   history: HistoryEntry[];
   settings: AppSettings;
+  update: UpdateInfo | null;
+  isCheckingUpdate: boolean;
+  updateError: string | null;
+  ytDlpVersion: string | null;
+  isUpdatingExtractor: boolean;
+  extractorError: string | null;
 
+  checkForUpdates: () => Promise<void>;
+  dismissUpdate: () => void;
+  loadExtractorVersion: () => Promise<void>;
+  updateExtractor: () => Promise<void>;
   resetPreview: () => void;
   extractMedia: (url: string) => Promise<void>;
-  startDownload: (media: MediaInfo, format: MediaFormat, filename: string) => Promise<void>;
+  startDownload: (
+    media: MediaInfo,
+    format: MediaFormat,
+    filename: string,
+    kind?: DownloadKind,
+    trim?: DownloadRange,
+  ) => Promise<void>;
   cancelDownload: (jobId: string) => Promise<void>;
+  pauseDownload: (jobId: string) => Promise<void>;
+  resumeDownload: (jobId: string) => Promise<void>;
   retryDownload: (jobId: string) => Promise<void>;
   removeJob: (jobId: string) => void;
   clearFinished: () => void;
@@ -41,10 +71,22 @@ interface MediaState {
 const DEFAULT_SETTINGS: AppSettings = {
   downloadDirectory: '',
   maxConcurrentDownloads: 2,
-  defaultFormat: 'bestaudio',
   theme: 'dark',
-  language: 'en',
+  proxy: '',
+  rateLimit: '',
+  checkUpdates: true,
+  cookiesBrowser: 'none',
+  cookiesFile: '',
+  impersonate: false,
+  audioFormat: 'keep',
+  embedMetadata: true,
+  embedThumbnail: false,
+  subtitles: false,
+  subtitleLangs: 'pt,en',
+  splitChapters: false,
 };
+
+const TERMINAL_STATUSES = new Set<DownloadJob['status']>(['completed', 'failed', 'cancelled']);
 
 // Listeners globais (inicializados uma vez)
 let listenersReady = false;
@@ -106,6 +148,52 @@ export const useMediaStore = create<MediaState>()(
         downloadQueue: [],
         history: [],
         settings: DEFAULT_SETTINGS,
+        update: null,
+        isCheckingUpdate: false,
+        updateError: null,
+        ytDlpVersion: null,
+        isUpdatingExtractor: false,
+        extractorError: null,
+
+        checkForUpdates: async () => {
+          set({ isCheckingUpdate: true, updateError: null });
+          try {
+            const info = await invoke<UpdateInfo>('check_for_updates');
+            set({ update: info, isCheckingUpdate: false });
+          } catch (error) {
+            set({
+              isCheckingUpdate: false,
+              updateError: error instanceof Error ? error.message : String(error),
+            });
+          }
+        },
+
+        dismissUpdate: () => set({ update: null }),
+
+        loadExtractorVersion: async () => {
+          try {
+            const version = await invoke<string>('yt_dlp_version');
+            set({ ytDlpVersion: version, extractorError: null });
+          } catch (error) {
+            set({
+              ytDlpVersion: null,
+              extractorError: error instanceof Error ? error.message : String(error),
+            });
+          }
+        },
+
+        updateExtractor: async () => {
+          set({ isUpdatingExtractor: true, extractorError: null });
+          try {
+            const version = await invoke<string>('update_yt_dlp');
+            set({ ytDlpVersion: version, isUpdatingExtractor: false });
+          } catch (error) {
+            set({
+              isUpdatingExtractor: false,
+              extractorError: error instanceof Error ? error.message : String(error),
+            });
+          }
+        },
 
         resetPreview: () => {
           ++request;
@@ -125,16 +213,24 @@ export const useMediaStore = create<MediaState>()(
           }
         },
 
-        startDownload: async (media, format, filename) => {
+        startDownload: async (media, format, filename, kind = 'video', trim) => {
           initListeners();
           const id = crypto.randomUUID();
           const job: DownloadJob = {
-            id, mediaInfo: media, format, outputPath: filename,
-            status: 'downloading', progress: 0, createdAt: new Date().toISOString(),
+            id,
+            mediaInfo: media,
+            format,
+            kind,
+            outputPath: filename,
+            trimStart: trim?.start,
+            trimEnd: trim?.end,
+            status: 'queued',
+            progress: 0,
+            createdAt: new Date().toISOString(),
           };
           set((state) => ({ downloadQueue: [job, ...state.downloadQueue] }));
 
-          // Usa o retorno do invoke como fonte de verdade; evento download-done é redundante
+          // O retorno do invoke é a fonte de verdade do caminho final
           invoke<string>('start_download_handler', {
             jobId: id,
             url: media.webpageUrl,
@@ -144,14 +240,20 @@ export const useMediaStore = create<MediaState>()(
             sourceName: media.sourceName,
             ext: format.ext,
             quality: format.quality,
-          }).then((outputPath) => {
-            updateJob(id, { status: 'completed', progress: 100, outputPath });
-            useMediaStore.getState().loadHistory();
-          }).catch((error) => {
-            if (error !== 'Cancelled') {
-              updateJob(id, { status: 'failed', error: String(error) });
-            }
-          });
+            kind,
+            videoOnly: format.acodec === 'none',
+            trimStart: trim?.start ?? null,
+            trimEnd: trim?.end ?? null,
+          })
+            .then((outputPath) => {
+              updateJob(id, { status: 'completed', progress: 100, outputPath });
+              useMediaStore.getState().loadHistory();
+            })
+            .catch((error) => {
+              const message = String(error);
+              if (message === 'Cancelled' || message === 'Paused') return;
+              updateJob(id, { status: 'failed', error: message });
+            });
         },
 
         cancelDownload: async (jobId) => {
@@ -159,11 +261,20 @@ export const useMediaStore = create<MediaState>()(
           await invoke('cancel_download_handler', { jobId }).catch(() => {});
         },
 
+        pauseDownload: async (jobId) => {
+          updateJob(jobId, { status: 'paused' });
+          await invoke('pause_download_handler', { jobId }).catch(() => {});
+        },
+
+        resumeDownload: async (jobId) => {
+          await get().retryDownload(jobId);
+        },
+
         retryDownload: async (jobId) => {
           initListeners();
           const job = get().downloadQueue.find((j) => j.id === jobId);
           if (!job) return;
-          updateJob(jobId, { status: 'downloading', progress: 0, error: undefined });
+          updateJob(jobId, { status: 'queued', progress: 0, error: undefined });
           invoke<string>('start_download_handler', {
             jobId,
             url: job.mediaInfo.webpageUrl,
@@ -173,14 +284,20 @@ export const useMediaStore = create<MediaState>()(
             sourceName: job.mediaInfo.sourceName,
             ext: job.format.ext,
             quality: job.format.quality,
-          }).then((outputPath) => {
-            updateJob(jobId, { status: 'completed', progress: 100, outputPath });
-            useMediaStore.getState().loadHistory();
-          }).catch((error) => {
-            if (error !== 'Cancelled') {
-              updateJob(jobId, { status: 'failed', error: String(error) });
-            }
-          });
+            kind: job.kind ?? 'video',
+            videoOnly: job.format.acodec === 'none',
+            trimStart: job.trimStart ?? null,
+            trimEnd: job.trimEnd ?? null,
+          })
+            .then((outputPath) => {
+              updateJob(jobId, { status: 'completed', progress: 100, outputPath });
+              useMediaStore.getState().loadHistory();
+            })
+            .catch((error) => {
+              const message = String(error);
+              if (message === 'Cancelled' || message === 'Paused') return;
+              updateJob(jobId, { status: 'failed', error: message });
+            });
         },
 
         removeJob: (jobId) =>
@@ -196,7 +313,8 @@ export const useMediaStore = create<MediaState>()(
         loadSettings: async () => {
           try {
             const fetched = await invoke<AppSettings>('load_settings_handler');
-            set({ settings: fetched });
+            // Mescla com os defaults: settings antigas não têm os campos novos
+            set({ settings: { ...DEFAULT_SETTINGS, ...fetched } });
           } catch {
             // mantém defaults
           }
@@ -229,6 +347,25 @@ export const useMediaStore = create<MediaState>()(
         },
       };
     },
-    { name: 'mediaflow-store', partialize: (s) => ({ settings: s.settings }) },
+    {
+      name: 'mediaflow-store',
+      partialize: (s) => ({ settings: s.settings, downloadQueue: s.downloadQueue }),
+      // A fila sobrevive ao fechamento: o que estava rodando volta como "paused",
+      // e Resume reaproveita o .part (yt-dlp -c).
+      onRehydrateStorage: () => (state) => {
+        if (!state) return;
+        state.downloadQueue = state.downloadQueue.map((job) =>
+          TERMINAL_STATUSES.has(job.status)
+            ? job
+            : {
+                ...job,
+                status: 'paused',
+                progress: 0,
+                speed: undefined,
+                error: 'Stopped when the app closed. Press Resume to continue.',
+              },
+        );
+      },
+    },
   ),
 );

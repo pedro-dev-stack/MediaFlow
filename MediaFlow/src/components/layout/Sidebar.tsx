@@ -1,4 +1,4 @@
-import { Moon, Sun, type LucideIcon } from 'lucide-react';
+import { ClipboardPaste, FolderOpen, Moon, Sun, type LucideIcon } from 'lucide-react';
 import logoUrl from '/logo_MediaFlow.png';
 import type { NavItem } from '@/config/navigation';
 import { useTheme } from '@/components/ui/theme-provider';
@@ -10,6 +10,10 @@ interface SidebarProps {
   onNavigate: (path: string) => void;
   /** Contadores por rota, ex.: { '/downloads': 3 } */
   badges?: Record<string, number>;
+  /** Lê a URL da área de transferência e já extrai. */
+  onQuickPaste?: () => void;
+  /** Abre a pasta de downloads no explorador. */
+  onOpenFolder?: () => void;
 }
 
 const modKey =
@@ -68,7 +72,14 @@ function RailButton({ label, icon: Icon, onClick, active = false, badge = 0, hin
   );
 }
 
-export function Sidebar({ navigation, currentPath, onNavigate, badges = {} }: SidebarProps) {
+export function Sidebar({
+  navigation,
+  currentPath,
+  onNavigate,
+  badges = {},
+  onQuickPaste,
+  onOpenFolder,
+}: SidebarProps) {
   const { resolvedTheme, toggleTheme } = useTheme();
 
   const topItems = navigation.filter((item) => item.position !== 'bottom');
@@ -100,6 +111,23 @@ export function Sidebar({ navigation, currentPath, onNavigate, badges = {} }: Si
       <nav aria-label="Main navigation" className="flex flex-col gap-2">
         {topItems.map(renderItem)}
       </nav>
+
+      <div className="mt-4 flex flex-col gap-2 border-t border-border pt-4">
+        {onQuickPaste && (
+          <RailButton
+            label="Paste link and extract"
+            icon={ClipboardPaste}
+            onClick={onQuickPaste}
+          />
+        )}
+        {onOpenFolder && (
+          <RailButton
+            label="Open downloads folder"
+            icon={FolderOpen}
+            onClick={onOpenFolder}
+          />
+        )}
+      </div>
 
       <div className="mt-auto flex flex-col gap-2">
         <RailButton

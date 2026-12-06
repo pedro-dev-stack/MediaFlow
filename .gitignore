@@ -64,9 +64,8 @@ MediaFlow/*.mov
 MediaFlow_android/.gradle/
 MediaFlow_android/build/
 MediaFlow_android/*/build/
-MediaFlow_android/gradlew
-MediaFlow_android/gradlew.bat
 MediaFlow_android/local.properties
+MediaFlow_android/keystore.properties
 
 # Android Studio
 MediaFlow_android/.idea/

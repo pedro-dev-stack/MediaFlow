@@ -33,7 +33,12 @@ class NewPipeExtractorEngine(
     fun extract(url: String): MediaInfo {
         ensureInit()
         try {
-            val service = NewPipe.getServiceByUrl(url)
+            val service = try {
+                NewPipe.getServiceByUrl(url)
+            } catch (e: Exception) {
+                // Não adianta tentar de novo: não existe extractor para este site
+                throw ExtractionException(unsupportedMessage(url), e)
+            }
             val extractor = service.getStreamExtractor(url)
             extractor.fetchPage()
 
@@ -148,18 +153,26 @@ class NewPipeExtractorEngine(
         }
     }
 
+    /** Sites com extractor de verdade no NewPipeExtractor. */
     private fun detectSource(url: String): String = when {
         url.contains("youtube.com") || url.contains("youtu.be") -> "YouTube"
         url.contains("soundcloud.com") -> "SoundCloud"
-        url.contains("twitter.com") || url.contains("x.com") -> "Twitter/X"
-        url.contains("instagram.com") -> "Instagram"
-        url.contains("tiktok.com") -> "TikTok"
-        url.contains("vimeo.com") -> "Vimeo"
-        url.contains("twitch.tv") -> "Twitch"
-        url.contains("reddit.com") -> "Reddit"
-        url.contains("facebook.com") || url.contains("fb.watch") -> "Facebook"
-        url.contains("dailymotion.com") -> "Dailymotion"
+        url.contains("bandcamp.com") -> "Bandcamp"
+        url.contains("media.ccc.de") -> "MediaCCC"
         else -> "Web"
+    }
+
+    /**
+     * Instagram, Facebook, TikTok, Twitter/X, Twitch, Reddit e Dailymotion apareciam
+     * como suportados na UI, mas não têm extractor no NewPipe. Melhor dizer a verdade.
+     */
+    private fun unsupportedMessage(url: String): String {
+        val host = runCatching {
+            java.net.URI(url).host?.removePrefix("www.")
+        }.getOrNull() ?: "This site"
+        return "$host is not supported by the on-device extractor.\n\n" +
+            "Supported sources: YouTube, SoundCloud, Bandcamp, MediaCCC and PeerTube.\n" +
+            "Instagram and Facebook are blocked upstream — download those on a computer."
     }
 
     private companion object {

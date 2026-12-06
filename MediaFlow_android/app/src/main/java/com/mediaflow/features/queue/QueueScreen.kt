@@ -19,9 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DeleteSweep
@@ -39,9 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -49,15 +45,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.mediaflow.core.designsystem.AppCard
 import com.mediaflow.core.designsystem.CircleIconButton
 import com.mediaflow.core.designsystem.EmptyState
 import com.mediaflow.core.designsystem.GradientButton
+import com.mediaflow.core.designsystem.HairlineDivider
 import com.mediaflow.core.designsystem.MediaFlowTheme
 import com.mediaflow.core.designsystem.ScreenBackground
 import com.mediaflow.core.designsystem.ScreenHeader
 import com.mediaflow.core.designsystem.SectionLabel
-import com.mediaflow.core.designsystem.StatusPill
 import com.mediaflow.domain.model.DownloadJob
 import com.mediaflow.domain.model.DownloadStatus
 import org.koin.androidx.compose.koinViewModel
@@ -110,15 +105,14 @@ fun QueueScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 24.dp)
                 ) {
                     if (ui.active.isNotEmpty()) {
                         item(key = "header-active") {
-                            SectionLabel("In progress · ${ui.active.size}", Modifier.padding(top = 4.dp))
+                            SectionLabel("In progress · ${ui.active.size}", Modifier.padding(top = 4.dp, bottom = 4.dp))
                         }
                         items(ui.active, key = { it.id }) { job ->
-                            DownloadJobCard(
+                            DownloadJobItem(
                                 job = job,
                                 onCancel = { viewModel.cancel(job.id) },
                                 onRetry = { viewModel.retry(job.id, context) },
@@ -128,10 +122,10 @@ fun QueueScreen(
                     }
                     if (ui.finished.isNotEmpty()) {
                         item(key = "header-finished") {
-                            SectionLabel("Finished · ${ui.finished.size}", Modifier.padding(top = 10.dp))
+                            SectionLabel("Finished · ${ui.finished.size}", Modifier.padding(top = 24.dp, bottom = 4.dp))
                         }
                         items(ui.finished, key = { it.id }) { job ->
-                            DownloadJobCard(
+                            DownloadJobItem(
                                 job = job,
                                 onCancel = { viewModel.cancel(job.id) },
                                 onRetry = { viewModel.retry(job.id, context) },
@@ -145,10 +139,10 @@ fun QueueScreen(
     }
 }
 
-/* ─────────────────────────  Card de download  ───────────────────────── */
+/* ─────────────────────────  Item de download (lista, sem card)  ───────────────────────── */
 
 @Composable
-private fun DownloadJobCard(
+private fun DownloadJobItem(
     job: DownloadJob,
     onCancel: () -> Unit,
     onRetry: () -> Unit,
@@ -159,41 +153,35 @@ private fun DownloadJobCard(
 
     val status = job.status
     val isTerminal = status in TERMINAL
-    val isCompleted = status == DownloadStatus.COMPLETED
-    val isFailed = status == DownloadStatus.FAILED
     val isProcessing = status == DownloadStatus.PROCESSING
 
     val (statusLabel, statusColor) = when (status) {
         DownloadStatus.PENDING -> "Queued" to cs.onSurfaceVariant
         DownloadStatus.DOWNLOADING -> "Downloading" to cs.primary
-        DownloadStatus.PROCESSING -> "Processing" to cs.secondary
+        DownloadStatus.PROCESSING -> "Processing…" to cs.primary
         DownloadStatus.COMPLETED -> "Completed" to extra.success
         DownloadStatus.FAILED -> "Failed" to cs.error
         DownloadStatus.CANCELLED -> "Cancelled" to cs.onSurfaceVariant
     }
 
-    val progressText = when (status) {
-        DownloadStatus.PENDING -> "Waiting in queue"
-        DownloadStatus.PROCESSING -> "Processing…"
-        DownloadStatus.COMPLETED -> "100%"
-        else -> "${job.progress}%"
-    }
+    val statusLine = buildList<String> {
+        add(statusLabel)
+        if (status == DownloadStatus.DOWNLOADING) {
+            add("${job.progress}%")
+            job.speed?.let { add("$it") }
+        }
+    }.joinToString(" · ")
 
-    val target = if (isCompleted) 1f else (job.progress / 100f).coerceIn(0f, 1f)
+    val target = (job.progress / 100f).coerceIn(0f, 1f)
     val animatedProgress by animateFloatAsState(target, tween(400), label = "jobProgress")
 
-    val barBrush: Brush = when {
-        isFailed -> SolidColor(cs.error)
-        isCompleted -> SolidColor(extra.success)
-        status == DownloadStatus.CANCELLED -> SolidColor(cs.outline)
-        else -> extra.brush()
-    }
-
-    AppCard(borderColor = if (isFailed) cs.error.copy(alpha = 0.5f) else null) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-                JobThumbnail(url = job.mediaInfo.thumbnail, completed = isCompleted)
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Top) {
+                JobThumbnail(url = job.mediaInfo.thumbnail)
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         job.mediaInfo.title,
@@ -209,27 +197,25 @@ private fun DownloadJobCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(Modifier.height(4.dp))
-                    StatusPill(statusLabel, statusColor)
+                    Text(
+                        statusLine,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = statusColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(progressText, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
-                    if (!isTerminal) {
-                        job.speed?.let {
-                            Text(it, style = MaterialTheme.typography.labelMedium, color = cs.onSurfaceVariant)
-                        }
-                    }
-                }
+            if (!isTerminal) {
                 if (isProcessing) {
                     LinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
-                        color = cs.secondary,
+                        modifier = Modifier.fillMaxWidth().height(3.dp),
+                        color = cs.primary,
                         trackColor = cs.surfaceContainerHighest
                     )
                 } else {
-                    GradientProgressBar(progress = animatedProgress, brush = barBrush)
+                    FlatProgressBar(progress = animatedProgress, color = cs.primary)
                 }
             }
 
@@ -239,7 +225,7 @@ private fun DownloadJobCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)
             ) {
                 if (!isTerminal) {
                     JobAction(Icons.Rounded.Close, "Cancel", cs.onSurfaceVariant, onCancel)
@@ -252,18 +238,18 @@ private fun DownloadJobCard(
                 }
             }
         }
+        HairlineDivider()
     }
 }
 
 @Composable
-private fun JobThumbnail(url: String?, completed: Boolean) {
+private fun JobThumbnail(url: String?) {
     val cs = MaterialTheme.colorScheme
-    val extra = MediaFlowTheme.extra
 
     Box(
         modifier = Modifier
             .size(width = 88.dp, height = 58.dp)
-            .clip(MaterialTheme.shapes.medium)
+            .clip(MaterialTheme.shapes.small)
             .background(cs.surfaceContainerHighest),
         contentAlignment = Alignment.Center
     ) {
@@ -277,49 +263,35 @@ private fun JobThumbnail(url: String?, completed: Boolean) {
         } else {
             Icon(Icons.Rounded.Movie, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(24.dp))
         }
-        if (completed) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(4.dp)
-                    .size(20.dp)
-                    .clip(CircleShape)
-                    .background(extra.success),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(Icons.Rounded.Check, null, tint = extra.onSuccess, modifier = Modifier.size(13.dp))
-            }
-        }
     }
 }
 
+/** Barra fina de 3dp em cor sólida. */
 @Composable
-private fun GradientProgressBar(progress: Float, brush: Brush, modifier: Modifier = Modifier) {
+private fun FlatProgressBar(progress: Float, color: Color, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(6.dp)
-            .clip(CircleShape)
+            .height(3.dp)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
     ) {
         Box(
             Modifier
                 .fillMaxHeight()
                 .fillMaxWidth(progress.coerceIn(0f, 1f))
-                .clip(CircleShape)
-                .background(brush)
+                .background(color)
         )
     }
 }
 
+/** Ação em texto + ícone, sem fundo. */
 @Composable
 private fun JobAction(icon: ImageVector, label: String, color: Color, onClick: () -> Unit) {
     Row(
         modifier = Modifier
-            .clip(CircleShape)
-            .background(color.copy(alpha = 0.12f))
+            .clip(MaterialTheme.shapes.small)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(icon, null, tint = color, modifier = Modifier.size(16.dp))

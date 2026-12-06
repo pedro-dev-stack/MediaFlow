@@ -3,11 +3,6 @@ package com.mediaflow.features.queue
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.work.Data
-import androidx.work.ExistingWorkPolicy
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
-import com.mediaflow.data.engine.DownloadWorker
 import com.mediaflow.domain.model.DownloadJob
 import com.mediaflow.domain.model.DownloadStatus
 import com.mediaflow.domain.usecase.CancelDownloadUseCase
@@ -58,34 +53,14 @@ class QueueViewModel(
 
     fun cancel(id: String) = viewModelScope.launch { cancelDownload(id) }
 
-    fun retry(id: String, context: Context) = viewModelScope.launch {
-        retryDownload(id)
-        val job = jobs.value.find { it.id == id } ?: return@launch
-        enqueueWork(context, job)
-    }
+    /**
+     * O `Context` fica na assinatura por compatibilidade com a tela; quem enfileira
+     * agora é o use case (fila única, com limite).
+     */
+    fun retry(id: String, @Suppress("UNUSED_PARAMETER") context: Context) =
+        viewModelScope.launch { retryDownload(id) }
 
     fun remove(id: String) = viewModelScope.launch { removeDownload(id) }
 
     fun clearFinished() = viewModelScope.launch { clearFinished.invoke() }
-
-    fun enqueueWork(context: Context, job: DownloadJob) {
-        val input = Data.Builder()
-            .putString(DownloadWorker.KEY_JOB_ID, job.id)
-            .putString(DownloadWorker.KEY_URL, job.mediaInfo.webpageUrl)
-            .putString(DownloadWorker.KEY_OUTPUT_PATH, job.outputPath)
-            .putString(DownloadWorker.KEY_TITLE, job.mediaInfo.title)
-            .apply {
-                job.downloadUrl?.let { putString(DownloadWorker.KEY_DOWNLOAD_URL, it) }
-                job.audioUrl?.let { putString(DownloadWorker.KEY_AUDIO_URL, it) }
-            }
-            .build()
-        val workRequest = OneTimeWorkRequestBuilder<DownloadWorker>()
-            .setInputData(input)
-            .addTag(job.id)
-            .build()
-
-        // Nome único = nunca existem dois workers para o mesmo job
-        WorkManager.getInstance(context.applicationContext)
-            .enqueueUniqueWork(job.id, ExistingWorkPolicy.REPLACE, workRequest)
-    }
 }

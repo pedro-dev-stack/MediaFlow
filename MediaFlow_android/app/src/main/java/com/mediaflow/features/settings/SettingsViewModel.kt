@@ -15,9 +15,7 @@ data class SettingsState(
     val downloadDirectory: String = "",
     val theme: String = "dark",
     val maxConcurrentDownloads: Int = 2,
-    val notificationsEnabled: Boolean = true,
-    val cobaltApiUrl: String = "https://api.cobalt.tools/",
-    val cobaltApiKey: String = ""
+    val notificationsEnabled: Boolean = true
 )
 
 class SettingsViewModel(
@@ -39,9 +37,7 @@ class SettingsViewModel(
         downloadDirectory = downloadDirectory,
         theme = theme,
         maxConcurrentDownloads = maxConcurrentDownloads,
-        notificationsEnabled = notificationsEnabled,
-        cobaltApiUrl = cobaltApiUrl,
-        cobaltApiKey = cobaltApiKey
+        notificationsEnabled = notificationsEnabled
     )
 
     private fun save(block: SettingsState.() -> SettingsState) {
@@ -52,9 +48,7 @@ class SettingsViewModel(
                     downloadDirectory = current.downloadDirectory,
                     maxConcurrentDownloads = current.maxConcurrentDownloads,
                     theme = current.theme,
-                    notificationsEnabled = current.notificationsEnabled,
-                    cobaltApiUrl = current.cobaltApiUrl,
-                    cobaltApiKey = current.cobaltApiKey
+                    notificationsEnabled = current.notificationsEnabled
                 )
             )
         }
@@ -70,8 +64,4 @@ class SettingsViewModel(
         save { copy(maxConcurrentDownloads = value.coerceIn(MIN_CONCURRENT, MAX_CONCURRENT)) }
 
     fun setNotificationsEnabled(enabled: Boolean) = save { copy(notificationsEnabled = enabled) }
-
-    fun setCobaltApiUrl(url: String) = save { copy(cobaltApiUrl = url.trim()) }
-
-    fun setCobaltApiKey(key: String) = save { copy(cobaltApiKey = key.trim()) }
 }

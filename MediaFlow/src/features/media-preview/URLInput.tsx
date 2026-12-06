@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { ClipboardPaste, Loader2, Play, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { detectSite, normalizeUrl } from '@/lib/utils';
 
 interface URLInputProps {
   url: string;
@@ -12,15 +13,6 @@ interface URLInputProps {
   /** Mostra spinner no botão de envio. */
   isLoading?: boolean;
   autoFocus?: boolean;
-}
-
-/** Adiciona https:// quando o usuário cola algo como "www.site.com/video". */
-function normalizeUrl(raw: string): string {
-  const value = raw.trim();
-  if (!value) return '';
-  if (/^https?:\/\//i.test(value)) return value;
-  if (/^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)+([/?#]|$)/i.test(value)) return `https://${value}`;
-  return value;
 }
 
 function isValidHttpUrl(value: string): boolean {
@@ -47,6 +39,7 @@ export function URLInput({
   const isEmpty = normalized === '';
   const isValid = !isEmpty && isValidHttpUrl(normalized);
   const showError = touched && !isEmpty && !isValid;
+  const site = isValid ? detectSite(normalized) : null;
   const hintId = 'url-input-hint';
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -140,6 +133,13 @@ export function URLInput({
           </Button>
         </div>
       </div>
+
+      {site && !showError && (
+        <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
+          <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-success" />
+          Detected: <span className="font-medium text-foreground">{site}</span>
+        </p>
+      )}
 
       {showError && (
         <p id={hintId} role="alert" className="mt-2 text-sm text-destructive">

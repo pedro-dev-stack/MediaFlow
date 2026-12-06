@@ -43,6 +43,17 @@ interface DownloadDao {
     @Query("SELECT * FROM downloads WHERE status IN ('completed', 'failed', 'cancelled') ORDER BY createdAt DESC")
     suspend fun getFinished(): List<DownloadEntity>
 
+    /** Quantos jobs ocupam uma vaga da fila agora. */
+    @Query("SELECT COUNT(*) FROM downloads WHERE enqueued = 1 AND status IN ('pending', 'downloading', 'processing')")
+    suspend fun countEnqueued(): Int
+
+    /** Próximo da fila que ainda não tem worker. */
+    @Query("SELECT * FROM downloads WHERE enqueued = 0 AND status = 'pending' ORDER BY createdAt ASC LIMIT 1")
+    suspend fun nextPending(): DownloadEntity?
+
+    @Query("UPDATE downloads SET enqueued = :enqueued WHERE id = :id")
+    suspend fun markEnqueued(id: String, enqueued: Boolean)
+
     @Query("DELETE FROM downloads WHERE id = :id")
     suspend fun deleteById(id: String)
 
